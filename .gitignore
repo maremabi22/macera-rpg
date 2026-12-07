@@ -1,0 +1,5 @@
+# Godot'un kendi oluşturduğu geçici dosyalar
+.godot/
+*.apk
+*.idsig
+test/*.png

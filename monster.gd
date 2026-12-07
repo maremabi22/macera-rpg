@@ -1,0 +1,278 @@
+extends Node3D
+class_name Monster
+## Yaratıklar: Sümük, Yabani Tavşan, Mantar Adam, Taş Kaplumbağa.
+
+const NAMES := {"sumuk": "Sümük", "tavsan": "Yabani Tavşan", "mantar": "Mantar Adam", "kaplumbaga": "Taş Kaplumbağa"}
+const HEIGHTS := {"sumuk": 0.9, "tavsan": 1.0, "mantar": 1.4, "kaplumbaga": 1.1}
+
+var kind := "sumuk"
+var level := 1
+var elite := false
+var max_hp := 30.0
+var hp := 30.0
+var atk := 5.0
+var xp_val := 5
+var aggressive := false
+var speed := 2.5
+var radius := 0.5
+var size_k := 1.0
+var display_name := ""
+
+var home := Vector3.ZERO
+var state := "idle"  # idle, chase, return, dead
+var target := Vector3.ZERO
+var wait := 0.0
+var atk_cd := 0.0
+var respawn := 0.0
+var anim_t := 0.0
+var flash := 0.0
+var lunge := 0.0
+var flashing := false
+var model: Node3D
+var mats: Array[StandardMaterial3D] = []
+
+
+func is_alive() -> bool:
+	return state != "dead"
+
+func top_h() -> float:
+	return float(HEIGHTS[kind]) * size_k
+
+
+func setup(k: String, lv: int, el: bool) -> void:
+	kind = k
+	level = lv
+	elite = el
+	size_k = 1.5 if el else 1.0
+	var L := float(lv)
+	match k:
+		"sumuk":
+			max_hp = 20.0 + L * 12.0
+			atk = 3.0 + L * 2.0
+			speed = 2.2
+			radius = 0.5
+		"tavsan":
+			max_hp = 16.0 + L * 10.0
+			atk = 4.0 + L * 2.2
+			speed = 3.8
+			radius = 0.4
+		"mantar":
+			max_hp = 30.0 + L * 14.0
+			atk = 5.0 + L * 2.5
+			speed = 2.4
+			radius = 0.5
+			aggressive = true
+		_:
+			max_hp = 50.0 + L * 18.0
+			atk = 6.0 + L * 3.0
+			speed = 1.6
+			radius = 0.7
+			aggressive = true
+	xp_val = int(6.0 + L * 4.0 * (1.3 if aggressive else 1.0))
+	if el:
+		max_hp *= 3.0
+		atk *= 1.5
+		xp_val *= 4
+	radius *= size_k
+	hp = max_hp
+	display_name = ("Elit " if el else "") + str(NAMES[k])
+	wait = randf() * 3.0
+	_build()
+
+
+func _build() -> void:
+	model = Node3D.new()
+	model.scale = Vector3.ONE * size_k
+	add_child(model)
+	match kind:
+		"sumuk":
+			var c: Color = [Color("#6fd36f"), Color("#5ab4f0"), Color("#f07ab4")][level % 3]
+			_sph(0.5, c, Vector3(0, 0.38, 0), Vector3(1, 0.78, 1))
+			_eyes(0.15, 0.5, 0.4, 0.09)
+		"tavsan":
+			var fur := Color("#c8a27a")
+			_sph(0.32, fur, Vector3(0, 0.35, 0), Vector3(1, 0.9, 1.2))
+			_sph(0.22, fur, Vector3(0, 0.62, 0.3))
+			for s in [-1.0, 1.0]:
+				var e := CapsuleMesh.new()
+				e.radius = 0.06
+				e.height = 0.42
+				_mesh(e, fur, Vector3(0.09 * s, 0.92, 0.22))
+			_sph(0.1, Color.WHITE, Vector3(0, 0.42, -0.38))
+			_eyes(0.1, 0.66, 0.47, 0.045)
+		"mantar":
+			var st := CylinderMesh.new()
+			st.top_radius = 0.22
+			st.bottom_radius = 0.28
+			st.height = 0.7
+			_mesh(st, Color("#f1e3c6"), Vector3(0, 0.38, 0))
+			_sph(0.5, Color("#d63a3a"), Vector3(0, 0.85, 0), Vector3(1, 0.6, 1))
+			for p in [Vector3(0.2, 1.06, 0.2), Vector3(-0.25, 1.02, 0.1), Vector3(0.05, 1.1, -0.2), Vector3(-0.1, 0.98, 0.38), Vector3(0.35, 0.95, -0.15)]:
+				_sph(0.08, Color.WHITE, p)
+			_eyes(0.09, 0.52, 0.24, 0.055)
+			for s in [-1.0, 1.0]:
+				_sph(0.11, Color("#8a6a4a"), Vector3(0.14 * s, 0.06, 0.05))
+		_:
+			_sph(0.6, Color("#8a8f8a"), Vector3(0, 0.45, 0), Vector3(1, 0.65, 1.15))
+			_sph(0.5, Color("#6f746f"), Vector3(0, 0.62, 0), Vector3(0.7, 0.35, 0.8))
+			_sph(0.22, Color("#6f8f5a"), Vector3(0, 0.4, 0.75))
+			for x in [-0.4, 0.4]:
+				for z in [-0.4, 0.4]:
+					_sph(0.16, Color("#6f8f5a"), Vector3(x, 0.14, z))
+			_eyes(0.09, 0.47, 0.92, 0.045)
+	if elite:
+		for m in mats:
+			m.emission_enabled = true
+			m.emission = Color("#ffcc33")
+			m.emission_energy_multiplier = 0.35
+	var sh := Hero.blob_shadow(radius + 0.1)
+	add_child(sh)
+
+
+func tick(dt: float, hero: Hero, game) -> void:
+	anim_t += dt
+	flash = maxf(0.0, flash - dt)
+	lunge = maxf(0.0, lunge - dt)
+	_update_flash()
+	if state == "dead":
+		respawn -= dt
+		model.scale = model.scale.lerp(Vector3.ZERO, minf(1.0, dt * 8.0))
+		if respawn <= 0.0:
+			_respawn()
+		return
+	atk_cd -= dt
+	var moving := false
+	var to_h := hero.position - position
+	to_h.y = 0.0
+	var dh := to_h.length()
+	if state == "chase":
+		if not hero.alive or position.distance_to(home) > 20.0:
+			state = "return"
+		elif dh > radius + 1.1:
+			moving = _move_to(hero.position, speed * 1.25, dt, game)
+		else:
+			_face(to_h)
+			if atk_cd <= 0.0:
+				atk_cd = 1.4
+				lunge = 0.25
+				game.monster_hits(self)
+	elif state == "return":
+		hp = minf(max_hp, hp + max_hp * 0.5 * dt)
+		moving = _move_to(home, speed * 1.6, dt, game)
+		if position.distance_to(home) < 1.0:
+			state = "idle"
+	else:
+		if aggressive and hero.alive and dh < 6.5:
+			state = "chase"
+		wait -= dt
+		if wait <= 0.0:
+			target = home + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+			wait = randf_range(2.0, 5.0)
+		if position.distance_to(target) > 0.3:
+			moving = _move_to(target, speed * 0.45, dt, game)
+	_animate(moving)
+
+
+func _move_to(t: Vector3, spd: float, dt: float, game) -> bool:
+	var d := t - position
+	d.y = 0.0
+	var l := d.length()
+	if l < 0.05:
+		return false
+	var np: Vector3 = game.resolve(position + d / l * minf(l, spd * dt), radius)
+	var hpos: Vector3 = game.hero.position
+	var hv := np - hpos
+	hv.y = 0.0
+	var minr := radius + 0.45
+	if hv.length() < minr and hv.length() > 0.001:
+		np = hpos + hv.normalized() * minr
+		np.y = 0.0
+	position = np
+	_face(d)
+	return true
+
+
+func _face(d: Vector3) -> void:
+	rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 0.2)
+
+
+func _animate(moving: bool) -> void:
+	var y := 0.0
+	match kind:
+		"sumuk":
+			y = absf(sin(anim_t * (8.0 if moving else 3.0))) * (0.3 if moving else 0.08)
+		"tavsan":
+			y = absf(sin(anim_t * 10.0)) * 0.3 if moving else 0.0
+		"mantar":
+			model.rotation.z = sin(anim_t * 8.0) * 0.15 if moving else 0.0
+		_:
+			y = sin(anim_t * 2.0) * 0.02
+	model.position.y = y * size_k
+	model.position.z = sin(lunge / 0.25 * PI) * 0.4 if lunge > 0.0 else 0.0
+
+
+func take_damage(d: float, from: Vector3) -> bool:
+	hp -= d
+	flash = 0.12
+	if state != "dead":
+		state = "chase"
+	var kb := position - from
+	kb.y = 0.0
+	if kb.length() > 0.01:
+		position += kb.normalized() * 0.3
+	if hp <= 0.0:
+		hp = 0.0
+		state = "dead"
+		respawn = 10.0
+		return true
+	return false
+
+
+func _respawn() -> void:
+	hp = max_hp
+	position = home
+	state = "idle"
+	model.scale = Vector3.ONE * size_k
+
+
+func _update_flash() -> void:
+	var on := flash > 0.0
+	if on == flashing:
+		return
+	flashing = on
+	for m in mats:
+		if on:
+			m.emission_enabled = true
+			m.emission = Color.WHITE
+			m.emission_energy_multiplier = 1.0
+		elif elite:
+			m.emission = Color("#ffcc33")
+			m.emission_energy_multiplier = 0.35
+		else:
+			m.emission_enabled = false
+
+
+# --- parça yapıcılar ---
+func _mesh(mesh: Mesh, col: Color, pos: Vector3, scl := Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var m := Hero.mat(col)
+	mats.append(m)
+	mi.material_override = m
+	mi.position = pos
+	mi.scale = scl
+	model.add_child(mi)
+	return mi
+
+func _sph(r: float, col: Color, pos: Vector3, scl := Vector3.ONE) -> MeshInstance3D:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 16
+	s.rings = 8
+	return _mesh(s, col, pos, scl)
+
+func _eyes(x: float, y: float, z: float, r: float) -> void:
+	for s in [-1.0, 1.0]:
+		_sph(r, Color.WHITE, Vector3(x * s, y, z))
+		_sph(r * 0.55, Color("#151515"), Vector3(x * s, y, z + r * 0.7))
