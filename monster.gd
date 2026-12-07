@@ -27,6 +27,7 @@ var respawn := 0.0
 var anim_t := 0.0
 var flash := 0.0
 var lunge := 0.0
+var stun_t := 0.0
 var flashing := false
 var model: Node3D
 var mats: Array[StandardMaterial3D] = []
@@ -140,6 +141,11 @@ func tick(dt: float, hero: Hero, game) -> void:
 		if respawn <= 0.0:
 			_respawn()
 		return
+	if stun_t > 0.0:
+		stun_t -= dt
+		model.rotation.z = sin(anim_t * 18.0) * 0.12
+		return
+	model.rotation.z = 0.0
 	atk_cd -= dt
 	var moving := false
 	var to_h := hero.position - position
@@ -222,6 +228,7 @@ func take_damage(d: float, from: Vector3) -> bool:
 		position += kb.normalized() * 0.3
 	if hp <= 0.0:
 		hp = 0.0
+		stun_t = 0.0
 		state = "dead"
 		respawn = 10.0
 		return true

@@ -17,6 +17,13 @@ var hurt_t := 0.0
 var regen_wait := 0.0
 var alive := true
 var hop := 0.0
+var mana := 50.0
+# yetenek animasyon süreleri
+var spin_t := 0.0
+var dash_t := 0.0
+var slam_t := 0.0
+const SPIN_TIME := 0.5
+const SLAM_TIME := 0.45
 
 var walk_t := 0.0
 var model: Node3D
@@ -62,6 +69,13 @@ func atk() -> float:
 
 func defense() -> float:
 	return 2.0 + level * 1.5 + gear_sum("def")
+
+func max_mana() -> float:
+	return 50.0 + level * 6.0
+
+## Bir yetenek ya da atılma sürüyorsa true.
+func busy() -> bool:
+	return spin_t > 0.0 or dash_t > 0.0 or slam_t > 0.0
 
 func crit_chance() -> float:
 	return 0.10 + gear_sum("crit") / 100.0
@@ -213,11 +227,30 @@ func _process(dt: float) -> void:
 	if hop > 0.0:
 		y += sin(hop / 0.5 * PI) * 0.45
 	model.position.y = y
+	# yetenek animasyonları
+	spin_t = maxf(0.0, spin_t - dt)
+	dash_t = maxf(0.0, dash_t - dt)
+	slam_t = maxf(0.0, slam_t - dt)
+	if spin_t > 0.0:
+		model.rotation.y = (1.0 - spin_t / SPIN_TIME) * TAU * 2.0
+		arm_r.rotation.x = -1.5
+	else:
+		model.rotation.y = 0.0
+	if dash_t > 0.0:
+		model.rotation.x = 0.45
+		leg_l.rotation.x = -0.8
+		leg_r.rotation.x = 0.8
+	if slam_t > 0.0:
+		var p := 1.0 - slam_t / SLAM_TIME
+		model.position.y = sin(p * PI) * 0.9
+		arm_r.rotation.x = lerpf(-3.0, -0.2, p)
+		arm_l.rotation.x = lerpf(-3.0, -0.2, p)
 
 
 func revive() -> void:
 	alive = true
 	hp = max_hp()
+	mana = max_mana()
 	model.rotation.x = 0.0
 	model.position.y = 0.0
 

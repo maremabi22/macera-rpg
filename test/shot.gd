@@ -1,40 +1,42 @@
 extends Node
-# Otomatik test: menüyü ve oyunu çalıştırıp ekran görüntüsü alır.
+# Otomatik test: yetenekleri dener ve ekran görüntüsü alır.
 var g
 func _ready():
 	g = load("res://main.tscn").instantiate()
 	add_child(g)
-	await get_tree().create_timer(1.5).timeout
-	g._select_gender("kiz")
-	await get_tree().create_timer(0.8).timeout
-	_shot("menu")
+	await get_tree().create_timer(1.2).timeout
 	g.name_edit.text = "Ada"
 	g._start_new()
 	await get_tree().create_timer(0.5).timeout
-	# yere farklı nadirlikte eşyalar koy
-	for r in 5:
-		g._spawn_loot(Vector3(-3 + r * 1.6, 0, 3.5), Items.make(Items.SLOTS[r], 3, r))
-	await get_tree().create_timer(1.0).timeout
-	_shot("ganimet")
-	# eşyaları topla
-	for r in 5:
-		g.hero.position = Vector3(-3 + r * 1.6, 0, 3.5)
-		await get_tree().create_timer(0.15).timeout
-	for i in 6:
-		g.hero.bag.append(Items.roll(randi_range(1, 9), i % 2 == 0))
-	_shot("topla")
-	g.hero.equip(2)
-	g.hero.equip(1)
-	g.open_bag()
-	await get_tree().create_timer(1.0).timeout
-	_shot("canta")
-	g.bag_ui._on_tap(g.bag_ui.bag_slots[0])
+	_shot("sv1")
+	g.hero.level = 10
+	g.hero.mana = g.hero.max_mana()
+	g.hero.hp = g.hero.max_hp()
+	# 6 canavarı etrafa topla
+	var near = []
+	for m in g.monsters:
+		if m.level <= 2 and near.size() < 6: near.append(m)
+	var c = near[0].home + Vector3(0, 0, 0)
+	g.hero.position = g.resolve(c, 0.45)
+	for i in near.size():
+		var a = i * TAU / near.size()
+		near[i].position = g.hero.position + Vector3(sin(a), 0, cos(a)) * 2.2
+		near[i].home = near[i].position
+	g.cam.position = g.hero.position + g.CAM_OFF
+	await get_tree().create_timer(0.3).timeout
+	g.use_skill(0)
+	await get_tree().create_timer(0.2).timeout
+	_shot("donen")
+	await get_tree().create_timer(0.6).timeout
+	g.use_skill(2)
 	await get_tree().create_timer(0.5).timeout
-	_shot("detay")
-	g.bag_ui.detail.hide()
-	g.close_bag()
-	await get_tree().create_timer(0.8).timeout
-	_shot("giyili")
+	_shot("sarsinti")
+	await get_tree().create_timer(0.4).timeout
+	g.use_skill(1)
+	await get_tree().create_timer(0.12).timeout
+	_shot("atilma")
+	await get_tree().create_timer(1.0).timeout
+	_shot("bekleme")
 	get_tree().quit()
 func _shot(n):
 	var img = get_viewport().get_texture().get_image()

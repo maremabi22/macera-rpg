@@ -23,6 +23,19 @@ var bag_ui: BagUI
 var bag_btn: Button
 var ui_open := false
 var full_msg_t := 0.0
+
+# yetenekler (kız ve erkek için aynı)
+const SKILLS := [
+	{"name": "Dönen Kılıç", "lvl": 3, "mana": 20.0, "cd": 5.0},
+	{"name": "Atılma", "lvl": 6, "mana": 15.0, "cd": 6.0},
+	{"name": "Yer Sarsıntısı", "lvl": 10, "mana": 35.0, "cd": 12.0},
+]
+var skill_cd := [0.0, 0.0, 0.0]
+var dash_t := 0.0
+var dash_dir := Vector3.FORWARD
+var dash_hit: Array = []
+var slam_t := 0.0
+var shake := 0.0
 const FADE_SHADER := preload("res://fade.gdshader")
 
 # girdi
@@ -388,6 +401,9 @@ func _process(dt: float) -> void:
 	for m in monsters:
 		m.tick(dt, hero, self)
 	cam.position = cam.position.lerp(hero.position + CAM_OFF, minf(1.0, dt * 6.0))
+	if shake > 0.0:
+		shake -= dt
+		cam.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.6
 	for fm in fade_mats:
 		fm.set_shader_parameter("hero_pos", hero.position)
 		fm.set_shader_parameter("cam_pos", cam.position)
@@ -405,6 +421,18 @@ func _player_update(dt: float) -> void:
 	var ky := float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
 	if kx != 0.0 or ky != 0.0:
 		mv = Vector2(kx, ky).normalized()
+	for i in 3:
+		skill_cd[i] = maxf(0.0, skill_cd[i] - dt)
+	hero.mana = minf(hero.max_mana(), hero.mana + hero.max_mana() * 0.06 * dt)
+	if dash_t > 0.0:
+		_dash_update(dt)
+		return
+	if slam_t > 0.0:
+		slam_t -= dt
+		hero.moving = false
+		if slam_t <= 0.0:
+			_slam_impact()
+		return
 	hero.moving = mv.length() > 0.15
 	if hero.moving:
 		var v := Vector3(mv.x, 0, mv.y) * hero.move_speed() * minf(1.0, mv.length())
@@ -431,7 +459,7 @@ func attack_center() -> Vector2:
 
 
 func try_attack() -> void:
-	if dead or hero.attack_t > 0.0:
+	if dead or hero.attack_t > 0.0 or hero.busy():
 		return
 	var best: Monster = null
 	var bd := 4.0
@@ -462,13 +490,114 @@ func _do_hit() -> void:
 			continue
 		if d > 0.6 and fwd.dot(dv / d) < 0.25:
 			continue
-		var dmg := hero.atk() * randf_range(0.85, 1.15)
-		var crit := randf() < hero.crit_chance()
-		if crit:
-			dmg *= 1.8
-		overlay.pop_text(m.position + Vector3(0, m.top_h(), 0), str(int(dmg)) + ("!" if crit else ""), GOLD if crit else Color.WHITE, crit)
-		if m.take_damage(dmg, hero.position):
-			_monster_killed(m)
+		_hit_monster(m, 1.0)
+
+
+## Bir yaratığa kahramanın gücüyle vurur. mult: hasar çarpanı.
+func _hit_monster(m: Monster, mult: float) -> void:
+	var dmg := hero.atk() * mult * randf_range(0.85, 1.15)
+	var crit := randf() < hero.crit_chance()
+	if crit:
+		dmg *= 1.8
+	overlay.pop_text(m.position + Vector3(0, m.top_h(), 0), str(int(dmg)) + ("!" if crit else ""), GOLD if crit else Color.WHITE, crit)
+	if m.take_damage(dmg, hero.position):
+		_monster_killed(m)
+
+
+# ---------------- Yetenekler ----------------
+func skill_center(i: int) -> Vector2:
+	var a: float = [PI, PI * 1.25, PI * 1.5][i]
+	return attack_center() + Vector2(cos(a), sin(a)) * 150.0
+
+
+func use_skill(i: int) -> void:
+	if dead or ui_open or not playing:
+		return
+	var sk: Dictionary = SKILLS[i]
+	if hero.level < int(sk["lvl"]):
+		overlay.notify("%s, Sv. %d'de açılır" % [sk["name"], sk["lvl"]], Color(1, 1, 1, 0.8))
+		return
+	if skill_cd[i] > 0.0 or hero.busy() or hero.attack_t > 0.0:
+		return
+	if hero.mana < float(sk["mana"]):
+		overlay.notify("Mana yetersiz!", Color("#5b8cff"))
+		return
+	hero.mana -= float(sk["mana"])
+	skill_cd[i] = float(sk["cd"])
+	match i:
+		0:
+			hero.spin_t = Hero.SPIN_TIME
+			_ring(hero.position, 3.4, Color("#9fe0ff"), 0.4)
+			_area_damage(hero.position, 3.4, 1.4, 0.0)
+		1:
+			var mv := joy_vec
+			if mv.length() > 0.2:
+				dash_dir = Vector3(mv.x, 0, mv.y).normalized()
+			else:
+				dash_dir = Vector3(sin(hero.facing), 0, cos(hero.facing))
+			hero.facing = atan2(dash_dir.x, dash_dir.z)
+			dash_t = 0.25
+			hero.dash_t = 0.25
+			dash_hit.clear()
+		2:
+			slam_t = Hero.SLAM_TIME
+			hero.slam_t = Hero.SLAM_TIME
+
+
+func _area_damage(center: Vector3, r: float, mult: float, stun: float) -> void:
+	for m in monsters:
+		if not m.is_alive():
+			continue
+		var d := Vector2(m.position.x - center.x, m.position.z - center.z).length()
+		if d > r + m.radius:
+			continue
+		if stun > 0.0:
+			m.stun_t = stun
+		_hit_monster(m, mult)
+
+
+func _dash_update(dt: float) -> void:
+	dash_t -= dt
+	hero.moving = false
+	hero.position = resolve(hero.position + dash_dir * 28.0 * dt, 0.45)
+	_burst(hero.position + Vector3(0, 0.6, 0), Color("#cfe8ff"), 3)
+	for m in monsters:
+		if not m.is_alive() or dash_hit.has(m):
+			continue
+		var d := Vector2(m.position.x - hero.position.x, m.position.z - hero.position.z).length()
+		if d < 1.4 + m.radius:
+			dash_hit.append(m)
+			_hit_monster(m, 1.2)
+
+
+func _slam_impact() -> void:
+	_ring(hero.position, 5.0, Color("#ffb347"), 0.5)
+	_burst(hero.position + Vector3(0, 0.2, 0), Color("#a0784a"), 36)
+	shake = 0.35
+	_area_damage(hero.position, 5.0, 1.8, 2.0)
+
+
+func _ring(pos: Vector3, r: float, col: Color, dur: float) -> void:
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.85
+	tm.outer_radius = 1.0
+	tm.rings = 40
+	tm.ring_segments = 6
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(col, 0.85)
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mi := MeshInstance3D.new()
+	mi.mesh = tm
+	mi.material_override = mt
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = pos + Vector3(0, 0.3, 0)
+	mi.scale = Vector3(0.3, 1.0, 0.3)
+	add_child(mi)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(r, 1.0, r), dur)
+	tw.tween_property(mt, "albedo_color:a", 0.0, dur)
+	tw.chain().tween_callback(mi.queue_free)
 
 
 func _monster_killed(m: Monster) -> void:
@@ -489,7 +618,11 @@ func _monster_killed(m: Monster) -> void:
 		up = true
 	if up:
 		hero.hp = hero.max_hp()
+		hero.mana = hero.max_mana()
 		overlay.level_up(hero.level)
+		for sk in SKILLS:
+			if int(sk["lvl"]) == hero.level:
+				overlay.notify("Yeni yetenek açıldı: %s" % sk["name"], GOLD)
 		_burst(hero.position + Vector3(0, 1, 0), GOLD, 50)
 		_save()
 
@@ -603,6 +736,9 @@ func close_bag() -> void:
 
 
 func _unhandled_key_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode >= KEY_1 and ev.keycode <= KEY_3:
+		use_skill(ev.keycode - KEY_1)
+		return
 	if ev is InputEventKey and ev.pressed and not ev.echo and (ev.keycode == KEY_B or ev.keycode == KEY_I):
 		if ui_open:
 			close_bag()
@@ -611,7 +747,7 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 
 
 func monster_hits(m: Monster) -> void:
-	if dead:
+	if dead or dash_t > 0.0:
 		return
 	var dmg := maxf(1.0, m.atk - hero.defense() * 0.5) * randf_range(0.85, 1.15)
 	hero.hp -= dmg
@@ -624,6 +760,8 @@ func monster_hits(m: Monster) -> void:
 
 func _die() -> void:
 	dead = true
+	dash_t = 0.0
+	slam_t = 0.0
 	hero.hp = 0.0
 	hero.alive = false
 	hero.moving = false
@@ -678,7 +816,11 @@ func _input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
-			if ev.position.distance_to(attack_center()) < 110.0:
+			for i in 3:
+				if ev.position.distance_to(skill_center(i)) < 54.0:
+					use_skill(i)
+					return
+			if ev.position.distance_to(attack_center()) < 95.0:
 				atk_touch = ev.index
 				atk_held = true
 				try_attack()
@@ -849,6 +991,7 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	hero.gear = gear
 	hero.apply_gear()
 	hero.hp = hero.max_hp()
+	hero.mana = hero.max_mana()
 	hero.position = Vector3.ZERO
 	hero.facing = 0.0
 	menu.hide()

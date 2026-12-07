@@ -79,6 +79,8 @@ func _draw() -> void:
 		elif m.level >= hero.level + 3:
 			col = Color("#ff6b6b")
 		_text_c(sp + Vector2(0, -12), "%s  Sv.%d" % [m.display_name, m.level], 16, col)
+		if m.stun_t > 0.0:
+			_text_c(sp + Vector2(0, -34), "Sersem", 16, GOLD)
 		if m.hp < m.max_hp:
 			_bar(sp + Vector2(-32, -4), Vector2(64, 8), m.hp / m.max_hp, Color("#e74c3c"))
 	# uçan hasar yazıları
@@ -110,15 +112,17 @@ func _draw() -> void:
 func _hud(h: Hero) -> void:
 	var x := 36.0
 	var y := 18.0
-	panel_sb.draw(get_canvas_item(), Rect2(x, y, 340, 112))
+	panel_sb.draw(get_canvas_item(), Rect2(x, y, 340, 140))
 	_text_l(Vector2(x + 18, y + 34), h.hero_name, 22, Color.WHITE)
 	var lv := "Sv. %d" % h.level
 	var lw := font.get_string_size(lv, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	_text_l(Vector2(x + 322 - lw, y + 34), lv, 22, GOLD)
 	_bar(Vector2(x + 18, y + 48), Vector2(304, 22), h.hp / h.max_hp(), Color("#e74c3c"))
 	_text_c(Vector2(x + 170, y + 66), "%d / %d" % [ceili(h.hp), int(h.max_hp())], 16, Color.WHITE)
-	_bar(Vector2(x + 18, y + 80), Vector2(304, 18), float(h.xp) / h.xp_need(), Color("#4aa3ff"))
-	_text_c(Vector2(x + 170, y + 95), "EXP %d / %d" % [h.xp, h.xp_need()], 14, Color.WHITE)
+	_bar(Vector2(x + 18, y + 78), Vector2(304, 20), h.mana / h.max_mana(), Color("#3a6cf0"))
+	_text_c(Vector2(x + 170, y + 94), "Mana %d / %d" % [int(h.mana), int(h.max_mana())], 14, Color.WHITE)
+	_bar(Vector2(x + 18, y + 106), Vector2(304, 18), float(h.xp) / h.xp_need(), Color("#b98bff"))
+	_text_c(Vector2(x + 170, y + 121), "EXP %d / %d" % [h.xp, h.xp_need()], 14, Color.WHITE)
 	_text_c(Vector2(size.x / 2, 36), "Yeşil Çayır", 20, Color(1, 1, 1, 0.85))
 
 
@@ -135,6 +139,53 @@ func _controls() -> void:
 	draw_line(ac + Vector2(-28, 2), ac + Vector2(-8, 22), GOLD, 8)
 	draw_line(ac + Vector2(-22, 16), ac + Vector2(-34, 28), Color("#6b4423"), 8)
 	_text_c(ac + Vector2(0, 52), "Saldır", 20, Color.WHITE)
+	for i in 3:
+		_skill_btn(i)
+
+
+func _skill_btn(i: int) -> void:
+	var c: Vector2 = game.skill_center(i)
+	var sk: Dictionary = game.SKILLS[i]
+	var h: Hero = game.hero
+	var locked := h.level < int(sk["lvl"])
+	var cd: float = game.skill_cd[i]
+	var r := 46.0
+	draw_circle(c, r, Color(0.25, 0.26, 0.32, 0.7) if locked else Color(0.16, 0.3, 0.7, 0.88))
+	draw_arc(c, r, 0, TAU, 40, Color(1, 1, 1, 0.25) if locked else Color(0.7, 0.85, 1.0, 0.95), 3, true)
+	if locked:
+		_text_c(c + Vector2(0, 8), "Sv.%d" % int(sk["lvl"]), 20, Color(1, 1, 1, 0.6))
+		return
+	_skill_icon(i, c, Color.WHITE)
+	if cd > 0.0:
+		var frac: float = cd / float(sk["cd"])
+		var pts := PackedVector2Array([c])
+		var n := 28
+		for k in n + 1:
+			var a := -PI / 2.0 + TAU * frac * float(k) / n
+			pts.append(c + Vector2(cos(a), sin(a)) * r)
+		if frac > 0.02:
+			draw_colored_polygon(pts, Color(0, 0, 0, 0.6))
+		_text_c(c + Vector2(0, 10), str(ceili(cd)), 28, Color.WHITE)
+	elif h.mana < float(sk["mana"]):
+		draw_circle(c, r, Color(0, 0, 0.15, 0.55))
+
+
+func _skill_icon(i: int, c: Vector2, col: Color) -> void:
+	match i:
+		0:  # dönen ok
+			draw_arc(c, 20, -PI * 0.2, PI * 1.35, 24, col, 6, true)
+			var tip := c + Vector2(cos(-PI * 0.2), sin(-PI * 0.2)) * 20
+			draw_colored_polygon(PackedVector2Array([tip + Vector2(-8, -10), tip + Vector2(10, -4), tip + Vector2(-2, 10)]), col)
+		1:  # ileri oklar
+			for k in 3:
+				var x := -16.0 + k * 13.0
+				draw_polyline(PackedVector2Array([c + Vector2(x, -13), c + Vector2(x + 11, 0), c + Vector2(x, 13)]), col, 5, true)
+		2:  # yere vuruş
+			draw_line(c + Vector2(0, -22), c + Vector2(0, 4), col, 6)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-10, 0), c + Vector2(10, 0), c + Vector2(0, 12)]), col)
+			draw_line(c + Vector2(-24, 18), c + Vector2(24, 18), col, 5)
+			draw_line(c + Vector2(-20, 8), c + Vector2(-28, 2), col, 3)
+			draw_line(c + Vector2(20, 8), c + Vector2(28, 2), col, 3)
 
 
 func _bar(pos: Vector2, sz: Vector2, frac: float, col: Color) -> void:
