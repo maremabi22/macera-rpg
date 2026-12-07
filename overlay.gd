@@ -14,6 +14,8 @@ var region_name := ""
 var region_sub := ""
 var font: Font
 var panel_sb: StyleBoxFlat
+var minimap: Control
+const MINI := 180.0
 
 const GOLD := Color("#ffd23f")
 
@@ -23,6 +25,36 @@ func _ready() -> void:
 	panel_sb = StyleBoxFlat.new()
 	panel_sb.bg_color = Color(0.07, 0.09, 0.14, 0.78)
 	panel_sb.set_corner_radius_all(16)
+	# mini harita (sağ üstte, çanta tuşunun altında)
+	minimap = Control.new()
+	minimap.clip_contents = true
+	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.anchor_left = 1.0
+	minimap.anchor_right = 1.0
+	minimap.offset_left = -36 - MINI
+	minimap.offset_right = -36
+	minimap.offset_top = 96
+	minimap.offset_bottom = 96 + MINI
+	add_child(minimap)
+	minimap.draw.connect(_draw_minimap)
+
+
+func minimap_rect() -> Rect2:
+	return minimap.get_global_rect().grow(10)
+
+
+func _draw_minimap() -> void:
+	if game == null or not game.playing:
+		return
+	var h: Hero = game.hero
+	var sz := minimap.size
+	minimap.draw_rect(Rect2(Vector2.ZERO, sz), Color(0, 0, 0, 0.6))
+	MapDraw.draw(minimap, game, sz / 2.0, sz.x / 2.0 / 38.0, Vector2(h.position.x, h.position.z), true)
+	minimap.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 1, 1, 0.55), false, 3.0)
+	var t := "Harita"
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	minimap.draw_rect(Rect2(Vector2(sz.x - w - 14, sz.y - 24), Vector2(w + 14, 24)), Color(0, 0, 0, 0.6))
+	minimap.draw_string(font, Vector2(sz.x - w - 7, sz.y - 7), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 
 
 func pop_text(p: Vector3, text: String, col: Color, big: bool) -> void:
@@ -58,6 +90,7 @@ func _process(dt: float) -> void:
 	notes = notes.filter(func(n): return n["t"] < 3.0)
 	region_t -= dt
 	queue_redraw()
+	minimap.queue_redraw()
 
 
 func _draw() -> void:
@@ -123,7 +156,7 @@ func _hud(h: Hero) -> void:
 	_text_c(Vector2(x + 170, y + 94), "Mana %d / %d" % [int(h.mana), int(h.max_mana())], 14, Color.WHITE)
 	_bar(Vector2(x + 18, y + 106), Vector2(304, 18), float(h.xp) / h.xp_need(), Color("#b98bff"))
 	_text_c(Vector2(x + 170, y + 121), "EXP %d / %d" % [h.xp, h.xp_need()], 14, Color.WHITE)
-	_text_c(Vector2(size.x / 2, 36), "Yeşil Çayır", 20, Color(1, 1, 1, 0.85))
+	_text_c(Vector2(size.x / 2, 36), game.ZONES[game.zone]["name"], 20, Color(1, 1, 1, 0.85))
 
 
 func _controls() -> void:

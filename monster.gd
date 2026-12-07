@@ -2,8 +2,9 @@ extends Node3D
 class_name Monster
 ## Yaratıklar: Sümük, Yabani Tavşan, Mantar Adam, Taş Kaplumbağa.
 
-const NAMES := {"sumuk": "Sümük", "tavsan": "Yabani Tavşan", "mantar": "Mantar Adam", "kaplumbaga": "Taş Kaplumbağa"}
-const HEIGHTS := {"sumuk": 0.9, "tavsan": 1.0, "mantar": 1.4, "kaplumbaga": 1.1}
+const NAMES := {"sumuk": "Sümük", "tavsan": "Yabani Tavşan", "mantar": "Mantar Adam", "kaplumbaga": "Taş Kaplumbağa",
+	"kurt": "Gri Kurt", "orumcek": "Dev Örümcek", "zmantar": "Zehirli Mantar"}
+const HEIGHTS := {"sumuk": 0.9, "tavsan": 1.0, "mantar": 1.4, "kaplumbaga": 1.1, "kurt": 1.15, "orumcek": 0.95, "zmantar": 1.4}
 
 var kind := "sumuk"
 var level := 1
@@ -63,6 +64,24 @@ func setup(k: String, lv: int, el: bool) -> void:
 			speed = 2.4
 			radius = 0.5
 			aggressive = true
+		"kurt":
+			max_hp = 40.0 + L * 14.0
+			atk = 6.0 + L * 2.6
+			speed = 3.4
+			radius = 0.55
+			aggressive = true
+		"orumcek":
+			max_hp = 30.0 + L * 11.0
+			atk = 7.0 + L * 2.8
+			speed = 2.9
+			radius = 0.6
+			aggressive = true
+		"zmantar":
+			max_hp = 45.0 + L * 15.0
+			atk = 6.0 + L * 2.6
+			speed = 2.2
+			radius = 0.5
+			aggressive = true
 		_:
 			max_hp = 50.0 + L * 18.0
 			atk = 6.0 + L * 3.0
@@ -101,18 +120,45 @@ func _build() -> void:
 				_mesh(e, fur, Vector3(0.09 * s, 0.92, 0.22))
 			_sph(0.1, Color.WHITE, Vector3(0, 0.42, -0.38))
 			_eyes(0.1, 0.66, 0.47, 0.045)
-		"mantar":
+		"mantar", "zmantar":
+			var poison := kind == "zmantar"
 			var st := CylinderMesh.new()
 			st.top_radius = 0.22
 			st.bottom_radius = 0.28
 			st.height = 0.7
 			_mesh(st, Color("#f1e3c6"), Vector3(0, 0.38, 0))
-			_sph(0.5, Color("#d63a3a"), Vector3(0, 0.85, 0), Vector3(1, 0.6, 1))
+			_sph(0.5, Color("#7d3bb0") if poison else Color("#d63a3a"), Vector3(0, 0.85, 0), Vector3(1, 0.6, 1))
 			for p in [Vector3(0.2, 1.06, 0.2), Vector3(-0.25, 1.02, 0.1), Vector3(0.05, 1.1, -0.2), Vector3(-0.1, 0.98, 0.38), Vector3(0.35, 0.95, -0.15)]:
-				_sph(0.08, Color.WHITE, p)
+				_sph(0.08, Color("#b6ff5c") if poison else Color.WHITE, p)
 			_eyes(0.09, 0.52, 0.24, 0.055)
 			for s in [-1.0, 1.0]:
 				_sph(0.11, Color("#8a6a4a"), Vector3(0.14 * s, 0.06, 0.05))
+		"kurt":
+			var fur := Color("#7d8590")
+			_sph(0.36, fur, Vector3(0, 0.62, 0), Vector3(0.85, 0.8, 1.6))
+			_sph(0.25, fur, Vector3(0, 0.84, 0.55))
+			_mesh(_boxm(Vector3(0.16, 0.14, 0.26)), fur.darkened(0.15), Vector3(0, 0.77, 0.8))
+			_sph(0.04, Color("#151515"), Vector3(0, 0.8, 0.94))
+			for s in [-1.0, 1.0]:
+				_sph(0.08, fur.darkened(0.2), Vector3(0.13 * s, 1.07, 0.5), Vector3(0.7, 1.6, 0.5))
+				_sph(0.04, Color("#ffd23f"), Vector3(0.1 * s, 0.9, 0.76))
+				for z in [-0.35, 0.35]:
+					var lg := CapsuleMesh.new()
+					lg.radius = 0.07
+					lg.height = 0.5
+					_mesh(lg, fur.darkened(0.1), Vector3(0.17 * s, 0.25, z))
+			_sph(0.08, fur, Vector3(0, 0.72, -0.62), Vector3(1, 1, 4.0))
+		"orumcek":
+			var body := Color("#2a2230")
+			_sph(0.4, body, Vector3(0, 0.5, -0.2), Vector3(1, 0.8, 1.2))
+			_sph(0.25, body, Vector3(0, 0.45, 0.35))
+			_sph(0.12, Color("#b03030"), Vector3(0, 0.78, -0.25))
+			for s in [-1.0, 1.0]:
+				for k in 4:
+					var leg := _mesh(_boxm(Vector3(0.9, 0.06, 0.06)), body, Vector3(0.45 * s, 0.38, 0.25 - k * 0.17))
+					leg.rotation = Vector3(0, (float(k) - 1.5) * 0.35 * s, -0.5 * s)
+				_sph(0.045, Color("#ff3b3b"), Vector3(0.08 * s, 0.52, 0.57))
+				_sph(0.03, Color("#ff3b3b"), Vector3(0.16 * s, 0.56, 0.52))
 		_:
 			_sph(0.6, Color("#8a8f8a"), Vector3(0, 0.45, 0), Vector3(1, 0.65, 1.15))
 			_sph(0.5, Color("#6f746f"), Vector3(0, 0.62, 0), Vector3(0.7, 0.35, 0.8))
@@ -209,8 +255,12 @@ func _animate(moving: bool) -> void:
 			y = absf(sin(anim_t * (8.0 if moving else 3.0))) * (0.3 if moving else 0.08)
 		"tavsan":
 			y = absf(sin(anim_t * 10.0)) * 0.3 if moving else 0.0
-		"mantar":
+		"mantar", "zmantar":
 			model.rotation.z = sin(anim_t * 8.0) * 0.15 if moving else 0.0
+		"kurt":
+			y = absf(sin(anim_t * 11.0)) * 0.12 if moving else sin(anim_t * 2.0) * 0.01
+		"orumcek":
+			y = absf(sin(anim_t * 18.0)) * 0.05 if moving else 0.0
 		_:
 			y = sin(anim_t * 2.0) * 0.02
 	model.position.y = y * size_k
@@ -270,6 +320,11 @@ func _mesh(mesh: Mesh, col: Color, pos: Vector3, scl := Vector3.ONE) -> MeshInst
 	mi.scale = scl
 	model.add_child(mi)
 	return mi
+
+func _boxm(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
 
 func _sph(r: float, col: Color, pos: Vector3, scl := Vector3.ONE) -> MeshInstance3D:
 	var s := SphereMesh.new()

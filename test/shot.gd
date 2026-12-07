@@ -1,5 +1,5 @@
 extends Node
-# Otomatik test: yetenekleri dener ve ekran görüntüsü alır.
+# Otomatik test: haritalar, mini harita ve teleport kapısı.
 var g
 func _ready():
 	g = load("res://main.tscn").instantiate()
@@ -7,36 +7,38 @@ func _ready():
 	await get_tree().create_timer(1.2).timeout
 	g.name_edit.text = "Ada"
 	g._start_new()
-	await get_tree().create_timer(0.5).timeout
-	_shot("sv1")
-	g.hero.level = 10
-	g.hero.mana = g.hero.max_mana()
-	g.hero.hp = g.hero.max_hp()
-	# 6 canavarı etrafa topla
-	var near = []
-	for m in g.monsters:
-		if m.level <= 2 and near.size() < 6: near.append(m)
-	var c = near[0].home + Vector3(0, 0, 0)
-	g.hero.position = g.resolve(c, 0.45)
-	for i in near.size():
-		var a = i * TAU / near.size()
-		near[i].position = g.hero.position + Vector3(sin(a), 0, cos(a)) * 2.2
-		near[i].home = near[i].position
-	g.cam.position = g.hero.position + g.CAM_OFF
-	await get_tree().create_timer(0.3).timeout
-	g.use_skill(0)
-	await get_tree().create_timer(0.2).timeout
-	_shot("donen")
 	await get_tree().create_timer(0.6).timeout
-	g.use_skill(2)
-	await get_tree().create_timer(0.5).timeout
-	_shot("sarsinti")
+	_shot("koy")
+	# kapının önüne git
+	var gp: Vector3 = g.gates[0]["pos"]
+	g.hero.position = gp - gp.normalized() * 6.0
+	g.hero.facing = atan2(gp.x, gp.z)
+	g.cam.position = g.hero.position + g.CAM_OFF
+	await get_tree().create_timer(0.6).timeout
+	_shot("kapi")
+	g.hero.position = gp - gp.normalized() * 1.0
 	await get_tree().create_timer(0.4).timeout
-	g.use_skill(1)
-	await get_tree().create_timer(0.12).timeout
-	_shot("atilma")
-	await get_tree().create_timer(1.0).timeout
-	_shot("bekleme")
+	_shot("onay")
+	g._confirm_gate(true)
+	await get_tree().create_timer(1.6).timeout
+	_shot("orman")
+	g.open_map()
+	await get_tree().create_timer(0.4).timeout
+	_shot("harita")
+	g.close_map()
+	# yeni yaratıklara yakından bak
+	var shown = {}
+	var idx = 0
+	for m in g.monsters:
+		if not shown.has(m.kind):
+			shown[m.kind] = true
+			m.position = g.hero.position + Vector3(-3 + idx * 3.0, 0, -3)
+			m.home = m.position
+			m.state = "idle"
+			m.aggressive = false
+			idx += 1
+	await get_tree().create_timer(0.5).timeout
+	_shot("yaratik")
 	get_tree().quit()
 func _shot(n):
 	var img = get_viewport().get_texture().get_image()

@@ -1,0 +1,69 @@
+extends RefCounted
+class_name MapDraw
+## Haritayı çizer. Mini harita ve büyük harita aynı kodu kullanır.
+## c: ekrandaki merkez, scale: 1 metre kaç piksel, origin: merkezdeki dünya noktası (x, z)
+
+const GATE_COL := Color("#b07cff")
+
+
+static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2, mini: bool) -> void:
+	var z: Dictionary = game.ZONES[game.zone]
+	var hero: Hero = game.hero
+	var to_s := func(w: Vector2) -> Vector2: return c + (w - origin) * scale
+	var center: Vector2 = to_s.call(Vector2.ZERO)
+	var wr: float = game.WORLD_R * scale
+	# zemin ve sınırdaki orman
+	ci.draw_circle(center, wr + 20.0 * scale, Color(z["patch"]).darkened(0.45))
+	ci.draw_circle(center, wr, Color(z["ground"]).darkened(0.1))
+	# yollar ve meydan
+	var dirt := Color(z["dirt"]).lightened(0.1)
+	for pa in game.paths:
+		var d := Vector2(sin(pa[0]), cos(pa[0]))
+		ci.draw_line(to_s.call(d * float(pa[1])), to_s.call(d * float(pa[2])), dirt, maxf(2.0, 3.2 * scale))
+	ci.draw_circle(center, (11.0 if game.zone == "cayir" else 8.0) * scale, dirt)
+	# evler
+	for h in game.map_houses:
+		var hp: Vector2 = to_s.call(h)
+		var hs := maxf(4.0, 3.6 * scale)
+		ci.draw_rect(Rect2(hp - Vector2(hs, hs) / 2.0, Vector2(hs, hs)), Color("#c2563f"))
+	# geçit kapıları
+	for g in game.gates:
+		var gp: Vector2 = to_s.call(Vector2(g["pos"].x, g["pos"].z))
+		var gr := maxf(6.0, 2.4 * scale)
+		ci.draw_circle(gp, gr, GATE_COL)
+		ci.draw_arc(gp, gr + 2.0, 0, TAU, 24, Color.WHITE, 2.0, true)
+		if not mini:
+			var tz: Dictionary = game.ZONES[g["to"]]
+			_label(ci, gp + Vector2(0, -gr - 10), "Kapı: %s" % tz["name"], 18, Color("#e6d6ff"))
+	# yerdeki eşyalar
+	for L in game.loots:
+		var nd: Node3D = L["node"]
+		var lp: Vector2 = to_s.call(Vector2(nd.position.x, nd.position.z))
+		ci.draw_circle(lp, 3.5 if mini else 4.5, Items.rarity_color(int(L["item"]["rarity"])))
+	# yaratıklar
+	for m in game.monsters:
+		if not m.is_alive():
+			continue
+		var mp: Vector2 = to_s.call(Vector2(m.position.x, m.position.z))
+		var col := Color("#f2f2f2")
+		if m.elite:
+			col = Color("#ffd23f")
+		elif m.level >= hero.level + 3:
+			col = Color("#ff5a5a")
+		ci.draw_circle(mp, (4.5 if m.elite else 3.0) * (1.0 if mini else 1.2), col)
+	# kahraman (bakış yönünü gösteren ok)
+	var p: Vector2 = to_s.call(Vector2(hero.position.x, hero.position.z))
+	var f := Vector2(sin(hero.facing), cos(hero.facing))
+	var side := Vector2(-f.y, f.x)
+	var k := 9.0 if mini else 12.0
+	var pts := PackedVector2Array([p + f * k, p - f * k * 0.6 + side * k * 0.7, p - f * k * 0.3, p - f * k * 0.6 - side * k * 0.7])
+	ci.draw_colored_polygon(pts, Color("#ffd23f"))
+	ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.1, 0.1, 0.1), 2.0, true)
+
+
+static func _label(ci: CanvasItem, pos: Vector2, text: String, fs: int, col: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var p := pos - Vector2(w / 2.0, 0)
+	ci.draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0, 0, 0, 0.8))
+	ci.draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)

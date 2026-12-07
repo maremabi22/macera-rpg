@@ -5,7 +5,6 @@ const SAVE_PATH := "user://kayit.cfg"
 const WORLD_R := 120.0
 const CAM_OFF := Vector3(0, 8.5, 9.0)
 const GOLD := Color("#ffd23f")
-const PATH_ANGLES := [0.3, 0.3 + PI / 2, 0.3 + PI, 0.3 + PI * 1.5]
 
 var hero: Hero
 var preview := {}
@@ -55,13 +54,16 @@ var btn_m: Button
 var btn_f: Button
 var btn_cont: Button
 var death_ui: Control
+var confirm_ui: Control
+var confirm_lbl: Label
+var fade_rect: ColorRect
+var map_ui: MapUI
 
 
 func _ready() -> void:
 	randomize()
 	_build_env()
-	_build_world()
-	_spawn_monsters()
+	_load_zone("cayir")
 	cam = Camera3D.new()
 	cam.fov = 45.0
 	cam.far = 260.0
@@ -98,34 +100,101 @@ func _ready() -> void:
 	bag_ui.game = self
 	ui.add_child(bag_ui)
 	bag_ui.hide()
+	map_ui = MapUI.new()
+	map_ui.game = self
+	ui.add_child(map_ui)
+	map_ui.hide()
+	_build_confirm(ui)
 	ui.move_child(death_ui, -1)
+	fade_rect = ColorRect.new()
+	fade_rect.color = Color(0, 0, 0, 0)
+	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(fade_rect)
 	_select_gender(str(saved.get("gender", "erkek")))
 
 
-# ---------------- Ortam ve dünya ----------------
+# ---------------- Bölgeler (haritalar) ----------------
+const ZONES := {
+	"cayir": {
+		"name": "Yeşil Çayır", "sub": "Seviye 1–10 bölgesi", "min_lvl": 1,
+		"ground": "#5aa33f", "patch": "#4e9437", "dirt": "#b08a55",
+		"ambient": "#8fa6c8", "sun": 0.85, "sky_top": "#4f9be0", "sky_hor": "#cfe8f5",
+	},
+	"orman": {
+		"name": "Karanlık Orman", "sub": "Seviye 10–20 bölgesi", "min_lvl": 10,
+		"ground": "#2f5a31", "patch": "#274d2a", "dirt": "#6e5a3e",
+		"ambient": "#5f6f96", "sun": 0.5, "sky_top": "#1f3552", "sky_hor": "#6f8794",
+	},
+}
+
+var zone := "cayir"
+var world: Node3D
+var gates: Array = []
+var paths: Array = []        # [açı, başlangıç, bitiş] (merkezden metre)
+var clear_r := 18.0          # merkezdeki açıklık (köy meydanı / kamp)
+var map_houses: Array = []   # haritada gösterilecek evler
+var env: Environment
+var sky_mat: ProceduralSkyMaterial
+var sun: DirectionalLight3D
+var gate_cd := 0.0
+var pending_gate = null
+
+
 func _build_env() -> void:
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	var psm := ProceduralSkyMaterial.new()
-	psm.sky_top_color = Color("#4f9be0")
-	psm.sky_horizon_color = Color("#cfe8f5")
-	psm.ground_bottom_color = Color("#4d7a3a")
-	psm.ground_horizon_color = Color("#cfe8f5")
-	sky.sky_material = psm
+	sky_mat = ProceduralSkyMaterial.new()
+	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#8fa6c8")
 	env.ambient_light_energy = 0.55
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.light_energy = 0.85
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 45.0
 	add_child(sun)
+
+
+func _apply_env(z: Dictionary) -> void:
+	sky_mat.sky_top_color = Color(z["sky_top"])
+	sky_mat.sky_horizon_color = Color(z["sky_hor"])
+	sky_mat.ground_bottom_color = Color(z["patch"])
+	sky_mat.ground_horizon_color = Color(z["sky_hor"])
+	env.ambient_light_color = Color(z["ambient"])
+	sun.light_energy = z["sun"]
+
+
+## Bir bölgeyi sıfırdan kurar (eski bölge silinir).
+func _load_zone(z: String) -> void:
+	if world != null:
+		world.free()
+	monsters.clear()
+	loots.clear()
+	grid.clear()
+	fade_mats.clear()
+	gates.clear()
+	map_houses.clear()
+	zone = z
+	world = Node3D.new()
+	add_child(world)
+	_apply_env(ZONES[z])
+	if z == "orman":
+		_build_orman()
+	else:
+		_build_cayir()
+	_spawn_monsters()
+
+
+## Bölgede doğulan / uyanılan yer.
+func zone_spawn() -> Vector3:
+	if zone == "orman":
+		return Vector3(-100, 0, 3)
+	return Vector3.ZERO
 
 
 func _inst(mesh: Mesh, col: Color, pos: Vector3, parent: Node3D = null) -> MeshInstance3D:
@@ -133,7 +202,7 @@ func _inst(mesh: Mesh, col: Color, pos: Vector3, parent: Node3D = null) -> MeshI
 	mi.mesh = mesh
 	mi.material_override = Hero.mat(col)
 	mi.position = pos
-	(parent if parent else self).add_child(mi)
+	(parent if parent else world).add_child(mi)
 	return mi
 
 func _box(size: Vector3) -> BoxMesh:
@@ -149,22 +218,40 @@ func _disc(r: float) -> CylinderMesh:
 	c.radial_segments = 40
 	return c
 
+func _glow_mat(col: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if col.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
 
-func _build_world() -> void:
+
+func _build_ground(z: Dictionary) -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(340, 340)
-	var ground := _inst(pm, Color("#5aa33f"), Vector3.ZERO)
+	var ground := _inst(pm, Color(z["ground"]), Vector3.ZERO)
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in 45:
 		var a := randf() * TAU
 		var p := Vector3(sin(a), 0, cos(a)) * randf_range(20, 130)
-		var d := _inst(_disc(randf_range(4, 10)), Color("#4e9437"), p + Vector3(0, 0.005, 0))
+		var d := _inst(_disc(randf_range(4, 10)), Color(z["patch"]), p + Vector3(0, 0.005, 0))
 		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_inst(_disc(11.0), Color("#b8935a"), Vector3(0, 0.02, 0))
-	for a in PATH_ANGLES:
-		var mi := _inst(_box(Vector3(3.2, 0.04, 42)), Color("#b08a55"), Vector3(sin(a), 0, cos(a)) * 31.0 + Vector3(0, 0.015, 0))
+	for pa in paths:
+		var a: float = pa[0]
+		var from: float = pa[1]
+		var to: float = pa[2]
+		var mi := _inst(_box(Vector3(3.2, 0.04, to - from)), Color(z["dirt"]), Vector3(sin(a), 0, cos(a)) * (from + to) / 2.0 + Vector3(0, 0.015, 0))
 		mi.rotation.y = a
-	# köy evleri ve kuyu
+
+
+func _build_cayir() -> void:
+	clear_r = 18.0
+	var north := 0.3 + PI
+	paths = [[0.3, 8.0, 54.0], [0.3 + PI / 2, 8.0, 54.0], [north, 8.0, 112.0], [0.3 + PI * 1.5, 8.0, 54.0]]
+	var z: Dictionary = ZONES["cayir"]
+	_build_ground(z)
+	_inst(_disc(11.0), Color("#b8935a"), Vector3(0, 0.02, 0))
 	for i in 4:
 		var a := 0.3 + PI / 4 + i * PI / 2
 		_house(Vector3(sin(a), 0, cos(a)) * 14.5, a + PI)
@@ -175,31 +262,32 @@ func _build_world() -> void:
 	_inst(well, Color("#9a9a9a"), Vector3(4, 0.45, -3))
 	_inst(_disc(0.85), Color("#3f8fd8"), Vector3(4, 0.92, -3))
 	_add_obstacle(Vector2(4, -3), 1.1)
-	# yön tabelası
-	var na: float = PATH_ANGLES[2]
-	var sp := Vector3(sin(na), 0, cos(na)) * 106.0 + Vector3(2.6, 0, 0)
-	var post := CylinderMesh.new()
-	post.top_radius = 0.1
-	post.bottom_radius = 0.12
-	post.height = 2.2
-	_inst(post, Color("#6b4423"), sp + Vector3(0, 1.1, 0))
-	_inst(_box(Vector3(1.6, 0.6, 0.1)), Color("#a77b4a"), sp + Vector3(0, 2.0, 0))
-	var lbl := Label3D.new()
-	lbl.text = "Karanlık Orman\nSv. 10+  ·  yakında"
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 72
-	lbl.outline_size = 18
-	lbl.pixel_size = 0.012
-	lbl.position = sp + Vector3(0, 3.4, 0)
-	add_child(lbl)
+	_gate(Vector3(sin(north), 0, cos(north)) * 112.0, north, "orman")
 	_build_nature()
+
+
+func _build_orman() -> void:
+	clear_r = 9.0
+	paths = [[-PI / 2, 0.0, 112.0], [0.0, 8.0, 70.0], [PI * 0.75, 8.0, 60.0]]
+	var z: Dictionary = ZONES["orman"]
+	_build_ground(z)
+	_inst(_disc(8.0), Color("#5c4a33"), Vector3(0, 0.02, 0))
+	# orman ortasında eski taş halka
+	for i in 8:
+		var a := i * TAU / 8.0
+		var p := Vector3(sin(a), 0, cos(a)) * 6.5
+		_inst(_box(Vector3(0.9, 2.2 + (i % 2) * 0.8, 0.6)), Color("#6d7078"), p + Vector3(0, 1.2, 0)).rotation.y = a
+		_add_obstacle(Vector2(p.x, p.z), 0.6)
+	_gate(Vector3(-112.0, 0, 0), -PI / 2, "cayir")
+	_campfire(Vector3(-101, 0, -3.5))
+	_build_forest()
 
 
 func _house(pos: Vector3, rot: float) -> void:
 	var h := Node3D.new()
 	h.position = pos
 	h.rotation.y = rot
-	add_child(h)
+	world.add_child(h)
 	_inst(_box(Vector3(4, 2.6, 3.6)), Color("#f3e3c3"), Vector3(0, 1.3, 0), h)
 	var roof := PrismMesh.new()
 	roof.size = Vector3(4.6, 1.6, 4.1)
@@ -208,17 +296,173 @@ func _house(pos: Vector3, rot: float) -> void:
 	for s in [-1.0, 1.0]:
 		_inst(_box(Vector3(0.7, 0.6, 0.1)), Color("#9fd3f2"), Vector3(1.2 * s, 1.6, 1.81), h)
 	_add_obstacle(Vector2(pos.x, pos.z), 2.6)
+	map_houses.append(Vector2(pos.x, pos.z))
+
+
+## Bölgeler arası geçit kapısı.
+func _gate(pos: Vector3, rot: float, to: String) -> void:
+	var g := Node3D.new()
+	g.position = pos
+	g.rotation.y = rot
+	world.add_child(g)
+	var stone := Color("#7d7f86")
+	for s in [-1.0, 1.0]:
+		_inst(_box(Vector3(0.8, 4.2, 0.8)), stone, Vector3(1.9 * s, 2.1, 0), g)
+		_inst(_box(Vector3(1.1, 0.4, 1.1)), stone.darkened(0.2), Vector3(1.9 * s, 0.2, 0), g)
+		var pw := g.transform * Vector3(1.9 * s, 0, 0)
+		_add_obstacle(Vector2(pw.x, pw.z), 0.6)
+	_inst(_box(Vector3(4.9, 0.8, 1.0)), stone, Vector3(0, 4.4, 0), g)
+	_inst(_box(Vector3(1.0, 0.5, 1.05)), Color("#9b6bff"), Vector3(0, 4.4, 0), g)
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.55
+	disc.bottom_radius = 1.55
+	disc.height = 0.06
+	disc.radial_segments = 40
+	var portal := MeshInstance3D.new()
+	portal.mesh = disc
+	portal.material_override = _glow_mat(Color(0.55, 0.3, 1.0, 0.55))
+	portal.position = Vector3(0, 2.05, 0)
+	portal.rotation.x = PI / 2
+	portal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(portal)
+	var swirl_mesh := TorusMesh.new()
+	swirl_mesh.inner_radius = 0.5
+	swirl_mesh.outer_radius = 0.75
+	var swirl := MeshInstance3D.new()
+	swirl.mesh = swirl_mesh
+	swirl.material_override = _glow_mat(Color(0.85, 0.7, 1.0, 0.8))
+	swirl.position = Vector3(0, 2.05, 0)
+	swirl.rotation.x = PI / 2
+	swirl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(swirl)
+	var light := OmniLight3D.new()
+	light.light_color = Color("#a070ff")
+	light.light_energy = 1.6
+	light.omni_range = 7.0
+	light.position = Vector3(0, 2.2, 0)
+	g.add_child(light)
+	var tz: Dictionary = ZONES[to]
+	var lbl := Label3D.new()
+	lbl.text = tz["name"] if int(tz["min_lvl"]) <= 1 else "%s\nSv. %d+" % [tz["name"], int(tz["min_lvl"])]
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 64
+	lbl.outline_size = 16
+	lbl.pixel_size = 0.0075
+	lbl.modulate = Color("#e6d6ff")
+	lbl.position = Vector3(0, 6.0, 0)
+	g.add_child(lbl)
+	gates.append({"pos": pos, "to": to, "swirl": swirl})
+
+
+func _campfire(pos: Vector3) -> void:
+	for a in [0.4, -0.4, PI / 2]:
+		var lg := CylinderMesh.new()
+		lg.top_radius = 0.12
+		lg.bottom_radius = 0.12
+		lg.height = 1.2
+		var mi := _inst(lg, Color("#5a3a22"), pos + Vector3(0, 0.15, 0))
+		mi.rotation = Vector3(PI / 2, a, 0)
+	var f := SphereMesh.new()
+	f.radius = 0.35
+	f.height = 0.9
+	var fm := MeshInstance3D.new()
+	fm.mesh = f
+	fm.material_override = _glow_mat(Color("#ff8a2a"))
+	fm.position = pos + Vector3(0, 0.55, 0)
+	world.add_child(fm)
+	var light := OmniLight3D.new()
+	light.light_color = Color("#ff9a40")
+	light.light_energy = 2.2
+	light.omni_range = 9.0
+	light.position = pos + Vector3(0, 1.2, 0)
+	world.add_child(light)
+	_add_obstacle(Vector2(pos.x, pos.z), 0.8)
 
 
 func _near_path(p: Vector2, w: float) -> bool:
-	if p.length() < 18.0:
+	if p.length() < clear_r:
 		return true
-	for a in PATH_ANGLES:
-		var d := Vector2(sin(a), cos(a))
+	for pa in paths:
+		var d := Vector2(sin(pa[0]), cos(pa[0]))
 		var along := p.dot(d)
-		if along > 8.0 and along < 54.0 and absf(p.cross(d)) < w:
+		if along > float(pa[1]) - 2.0 and along < float(pa[2]) + 4.0 and absf(p.cross(d)) < w:
+			return true
+	for g in gates:
+		if p.distance_to(Vector2(g["pos"].x, g["pos"].z)) < 12.0:
 			return true
 	return false
+
+
+func _border_trees(trunk_x: Array, pine_x: Array, pine_c: Array, c1: Color, c2: Color) -> void:
+	for i in 300:
+		var a := float(i) / 300.0 * TAU + randf() * 0.02
+		var p := Vector2(sin(a), cos(a)) * randf_range(123, 145)
+		var s := randf_range(1.0, 1.6)
+		trunk_x.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(p.x, 0.9 * s, p.y)))
+		pine_x.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(p.x, 3.0 * s, p.y)))
+		pine_c.append(c1.lerp(c2, randf()))
+
+
+func _trunk_mesh() -> CylinderMesh:
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.18
+	trunk.bottom_radius = 0.28
+	trunk.height = 1.8
+	trunk.radial_segments = 8
+	return trunk
+
+func _pine_mesh() -> CylinderMesh:
+	var pine := CylinderMesh.new()
+	pine.top_radius = 0.0
+	pine.bottom_radius = 1.6
+	pine.height = 3.8
+	pine.radial_segments = 8
+	return pine
+
+
+func _rocks(n: int, col: Color) -> void:
+	var rock_x: Array = []
+	for i in n:
+		var a := randf() * TAU
+		var p := Vector2(sin(a), cos(a)) * randf_range(14, 115)
+		if _near_path(p, 3.0):
+			continue
+		var s := randf_range(0.5, 1.2)
+		rock_x.append(Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)).scaled(Vector3(s * 1.2, s * 0.7, s)), Vector3(p.x, 0.2 * s, p.y)))
+		_add_obstacle(p, 0.8 * s)
+	var rock := SphereMesh.new()
+	rock.radius = 0.8
+	rock.height = 1.4
+	rock.radial_segments = 7
+	rock.rings = 4
+	_multi(rock, col, rock_x, [])
+
+
+func _grass(n: int, col: Color) -> void:
+	var gr_x: Array = []
+	for i in n:
+		var a := randf() * TAU
+		var p := Vector2(sin(a), cos(a)) * randf_range(11, 122)
+		gr_x.append(Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)), Vector3(p.x, 0.22, p.y)))
+	var gr := PrismMesh.new()
+	gr.size = Vector3(0.35, 0.45, 0.06)
+	_multi(gr, col, gr_x, [], false)
+
+
+func _dots(n: int, cols: Array, r: float, y: float, glow: bool) -> void:
+	var xf: Array = []
+	var cl: Array = []
+	for i in n:
+		var a := randf() * TAU
+		var p := Vector2(sin(a), cos(a)) * randf_range(12, 120)
+		xf.append(Transform3D(Basis(), Vector3(p.x, y, p.y)))
+		cl.append(cols.pick_random())
+	var fl := SphereMesh.new()
+	fl.radius = r
+	fl.height = r * 1.6
+	fl.radial_segments = 6
+	fl.rings = 3
+	_multi(fl, Color.WHITE, xf, cl, false, false, glow)
 
 
 func _build_nature() -> void:
@@ -240,74 +484,47 @@ func _build_nature() -> void:
 		crown_c.append(greens.pick_random())
 		_add_obstacle(p, 0.6 * s)
 		n += 1
-	for i in 300:
-		var a := float(i) / 300.0 * TAU + randf() * 0.02
-		var r := randf_range(123, 145)
-		var p := Vector2(sin(a), cos(a)) * r
-		var s := randf_range(1.0, 1.6)
-		trunk_x.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(p.x, 0.9 * s, p.y)))
-		pine_x.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(p.x, 3.0 * s, p.y)))
-		pine_c.append(Color("#24663a").lerp(Color("#2f7a40"), randf()))
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.18
-	trunk.bottom_radius = 0.28
-	trunk.height = 1.8
-	trunk.radial_segments = 8
-	_multi(trunk, Color("#7a4f2a"), trunk_x, [], true, true)
+	_border_trees(trunk_x, pine_x, pine_c, Color("#24663a"), Color("#2f7a40"))
+	_multi(_trunk_mesh(), Color("#7a4f2a"), trunk_x, [], true, true)
 	var crown := SphereMesh.new()
 	crown.radius = 1.4
 	crown.height = 2.6
 	crown.radial_segments = 10
 	crown.rings = 6
 	_multi(crown, Color.WHITE, crown_x, crown_c, true, true)
-	var pine := CylinderMesh.new()
-	pine.top_radius = 0.0
-	pine.bottom_radius = 1.6
-	pine.height = 3.8
-	pine.radial_segments = 8
-	_multi(pine, Color.WHITE, pine_x, pine_c)
-	# kayalar
-	var rock_x: Array = []
-	for i in 60:
+	_multi(_pine_mesh(), Color.WHITE, pine_x, pine_c)
+	_rocks(60, Color("#9b9d98"))
+	_dots(900, [Color("#ff5d5d"), Color("#ffe14d"), Color.WHITE, Color("#c77dff"), Color("#ff9ad5")], 0.12, 0.12, false)
+	_grass(1800, Color("#3f8a30"))
+
+
+func _build_forest() -> void:
+	var trunk_x: Array = []
+	var pine_x: Array = []
+	var pine_c: Array = []
+	var n := 0
+	while n < 260:
 		var a := randf() * TAU
-		var p := Vector2(sin(a), cos(a)) * randf_range(20, 115)
-		if _near_path(p, 3.0):
+		var p := Vector2(sin(a), cos(a)) * randf_range(12, 118)
+		if _near_path(p, 3.5):
 			continue
-		var s := randf_range(0.5, 1.2)
-		rock_x.append(Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)).scaled(Vector3(s * 1.2, s * 0.7, s)), Vector3(p.x, 0.2 * s, p.y)))
-		_add_obstacle(p, 0.8 * s)
-	var rock := SphereMesh.new()
-	rock.radius = 0.8
-	rock.height = 1.4
-	rock.radial_segments = 7
-	rock.rings = 4
-	_multi(rock, Color("#9b9d98"), rock_x, [])
-	# çiçekler ve çimen
-	var fl_x: Array = []
-	var fl_c: Array = []
-	var fcols := [Color("#ff5d5d"), Color("#ffe14d"), Color.WHITE, Color("#c77dff"), Color("#ff9ad5")]
-	for i in 900:
-		var a := randf() * TAU
-		var p := Vector2(sin(a), cos(a)) * randf_range(12, 120)
-		fl_x.append(Transform3D(Basis(), Vector3(p.x, 0.12, p.y)))
-		fl_c.append(fcols.pick_random())
-	var fl := SphereMesh.new()
-	fl.radius = 0.12
-	fl.height = 0.2
-	fl.radial_segments = 6
-	fl.rings = 3
-	_multi(fl, Color.WHITE, fl_x, fl_c, false)
-	var gr_x: Array = []
-	for i in 1800:
-		var a := randf() * TAU
-		var p := Vector2(sin(a), cos(a)) * randf_range(11, 122)
-		gr_x.append(Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)), Vector3(p.x, 0.22, p.y)))
-	var gr := PrismMesh.new()
-	gr.size = Vector3(0.35, 0.45, 0.06)
-	_multi(gr, Color("#3f8a30"), gr_x, [], false)
+		var s := randf_range(0.9, 1.6)
+		trunk_x.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(p.x, 0.9 * s, p.y)))
+		pine_x.append(Transform3D(Basis.from_scale(Vector3(s, s * 1.2, s)), Vector3(p.x, 3.2 * s, p.y)))
+		pine_c.append(Color("#1d4a2c").lerp(Color("#2b5e35"), randf()))
+		_add_obstacle(p, 0.55 * s)
+		n += 1
+	var inner := pine_x.size()
+	_border_trees(trunk_x, pine_x, pine_c, Color("#16391f"), Color("#1f4a2a"))
+	_multi(_trunk_mesh(), Color("#4a3222"), trunk_x, [], true, true)
+	_multi(_pine_mesh(), Color.WHITE, pine_x.slice(0, inner), pine_c.slice(0, inner), true, true)
+	_multi(_pine_mesh(), Color.WHITE, pine_x.slice(inner), pine_c.slice(inner))
+	_rocks(70, Color("#6d7078"))
+	_dots(260, [Color("#7dffd0"), Color("#b98bff"), Color("#6fd0ff")], 0.14, 0.12, true)
+	_grass(1500, Color("#24552a"))
 
 
-func _multi(mesh: PrimitiveMesh, col: Color, xf: Array, cols: Array, shadows := true, fade := false) -> void:
+func _multi(mesh: PrimitiveMesh, col: Color, xf: Array, cols: Array, shadows := true, fade := false, glow := false) -> void:
 	if fade:
 		var sm := ShaderMaterial.new()
 		sm.shader = FADE_SHADER
@@ -318,7 +535,7 @@ func _multi(mesh: PrimitiveMesh, col: Color, xf: Array, cols: Array, shadows := 
 		fade_mats.append(sm)
 		mesh.material = sm
 	else:
-		var m := Hero.mat(col)
+		var m := _glow_mat(col) if glow else Hero.mat(col)
 		if cols.size() > 0:
 			m.vertex_color_use_as_albedo = true
 		mesh.material = m
@@ -335,7 +552,7 @@ func _multi(mesh: PrimitiveMesh, col: Color, xf: Array, cols: Array, shadows := 
 	mmi.multimesh = mm
 	if not shadows:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
+	world.add_child(mmi)
 
 
 func _add_obstacle(c: Vector2, r: float) -> void:
@@ -369,26 +586,112 @@ func resolve(p: Vector3, r: float) -> Vector3:
 
 func _spawn_monsters() -> void:
 	var n := 0
-	while n < 70:
+	var count := 70 if zone == "cayir" else 64
+	while n < count:
 		var a := randf() * TAU
-		var r := randf_range(24, 112)
+		var r := randf_range(24, 112) if zone == "cayir" else randf_range(10, 112)
 		var p := Vector3(sin(a), 0, cos(a)) * r
-		var lv := clampi(1 + int((r - 22.0) / 10.0), 1, 10)
+		var lv: int
 		var kinds: Array
-		if lv <= 3:
-			kinds = ["sumuk", "sumuk", "tavsan"]
-		elif lv <= 6:
-			kinds = ["tavsan", "mantar", "sumuk"]
+		if zone == "orman":
+			var dg := p.distance_to(zone_spawn())
+			if dg < 22.0:
+				continue
+			lv = clampi(10 + int((dg - 22.0) / 9.0), 10, 20)
+			if lv <= 13:
+				kinds = ["kurt", "orumcek"]
+			elif lv <= 17:
+				kinds = ["kurt", "orumcek", "zmantar"]
+			else:
+				kinds = ["orumcek", "zmantar", "kurt"]
 		else:
-			kinds = ["mantar", "kaplumbaga"]
+			lv = clampi(1 + int((r - 22.0) / 10.0), 1, 10)
+			if lv <= 3:
+				kinds = ["sumuk", "sumuk", "tavsan"]
+			elif lv <= 6:
+				kinds = ["tavsan", "mantar", "sumuk"]
+			else:
+				kinds = ["mantar", "kaplumbaga"]
 		var m := Monster.new()
 		m.setup(kinds.pick_random(), lv, randf() < 0.07)
 		m.home = resolve(p, m.radius)
 		m.position = m.home
 		m.target = m.home
-		add_child(m)
+		world.add_child(m)
 		monsters.append(m)
 		n += 1
+
+
+# ---------------- Geçit kapıları ----------------
+func _update_gates(dt: float) -> void:
+	gate_cd -= dt
+	for g in gates:
+		var sw: Node3D = g["swirl"]
+		sw.rotate_object_local(Vector3.UP, dt * 2.5)
+		if gate_cd > 0.0 or dead:
+			continue
+		var gp: Vector3 = g["pos"]
+		if Vector2(hero.position.x - gp.x, hero.position.z - gp.z).length() < 1.6:
+			_try_gate(g)
+			return
+
+
+func _try_gate(g: Dictionary) -> void:
+	var tz: Dictionary = ZONES[g["to"]]
+	if hero.level >= int(tz["min_lvl"]):
+		_travel(g["to"])
+		return
+	pending_gate = g
+	confirm_lbl.text = "%s tehlikeli! Buradaki yaratıklar %s.\nSen Sv. %d'sin. Yine de girmek istiyor musun?" % [tz["name"], str(tz["sub"]).replace(" bölgesi", ""), hero.level]
+	_freeze_input()
+	ui_open = true
+	confirm_ui.show()
+
+
+func _confirm_gate(yes: bool) -> void:
+	confirm_ui.hide()
+	ui_open = false
+	if yes and pending_gate != null:
+		_travel(pending_gate["to"])
+	else:
+		# kapıdan biraz geri çekil
+		var gp: Vector3 = pending_gate["pos"]
+		hero.position = resolve(hero.position + (Vector3(-gp.x, 0, -gp.z).normalized()) * 2.5, 0.45)
+		gate_cd = 1.5
+	pending_gate = null
+
+
+func _travel(to: String) -> void:
+	var from := zone
+	_freeze_input()
+	ui_open = true
+	var tw := create_tween()
+	tw.tween_property(fade_rect, "color:a", 1.0, 0.35)
+	await tw.finished
+	_load_zone(to)
+	# hedef bölgede, geldiğimiz yere açılan kapının önüne çık
+	hero.position = zone_spawn()
+	for g in gates:
+		if g["to"] == from:
+			var gp: Vector3 = g["pos"]
+			hero.position = resolve(gp - gp.normalized() * 4.5, 0.45)
+	hero.facing = atan2(-hero.position.x, -hero.position.z)
+	cam.position = hero.position + CAM_OFF
+	gate_cd = 2.0
+	overlay.show_region(ZONES[to]["name"], ZONES[to]["sub"])
+	_save()
+	var tw2 := create_tween()
+	tw2.tween_property(fade_rect, "color:a", 0.0, 0.45)
+	ui_open = false
+
+
+func _freeze_input() -> void:
+	joy_index = -1
+	joy_vec = Vector2.ZERO
+	atk_held = false
+	atk_touch = -1
+	if hero != null:
+		hero.moving = false
 
 
 # ---------------- Oyun döngüsü ----------------
@@ -398,6 +701,7 @@ func _process(dt: float) -> void:
 		return
 	_player_update(dt)
 	_update_loot(dt)
+	_update_gates(dt)
 	for m in monsters:
 		m.tick(dt, hero, self)
 	cam.position = cam.position.lerp(hero.position + CAM_OFF, minf(1.0, dt * 6.0))
@@ -716,7 +1020,7 @@ func update_bag_btn() -> void:
 
 
 func open_bag() -> void:
-	if dead or not playing:
+	if dead or not playing or ui_open:
 		return
 	ui_open = true
 	joy_index = -1
@@ -726,6 +1030,19 @@ func open_bag() -> void:
 	hero.moving = false
 	bag_btn.hide()
 	bag_ui.open()
+
+
+func open_map() -> void:
+	if dead or not playing or ui_open:
+		return
+	ui_open = true
+	_freeze_input()
+	map_ui.show()
+
+
+func close_map() -> void:
+	map_ui.hide()
+	ui_open = false
 
 
 func close_bag() -> void:
@@ -738,6 +1055,12 @@ func close_bag() -> void:
 func _unhandled_key_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode >= KEY_1 and ev.keycode <= KEY_3:
 		use_skill(ev.keycode - KEY_1)
+		return
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_M:
+		if map_ui.visible:
+			close_map()
+		else:
+			open_map()
 		return
 	if ev is InputEventKey and ev.pressed and not ev.echo and (ev.keycode == KEY_B or ev.keycode == KEY_I):
 		if ui_open:
@@ -773,7 +1096,7 @@ func _die() -> void:
 
 func _revive() -> void:
 	hero.xp = int(hero.xp * 0.9)
-	hero.position = Vector3.ZERO
+	hero.position = zone_spawn()
 	hero.revive()
 	dead = false
 	death_ui.hide()
@@ -816,6 +1139,9 @@ func _input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
+			if overlay.minimap_rect().has_point(ev.position):
+				open_map()
+				return
 			for i in 3:
 				if ev.position.distance_to(skill_center(i)) < 54.0:
 					use_skill(i)
@@ -951,11 +1277,47 @@ func _build_death(ui: CanvasLayer) -> void:
 	vb.add_theme_constant_override("separation", 14)
 	panel.add_child(vb)
 	vb.add_child(_lbl("Bayıldın!", 48, Color("#ff6b6b")))
-	vb.add_child(_lbl("Köyde uyanacaksın ama EXP'nin biraz azalacak.", 20))
-	var b := _btn("Köyde uyan")
+	vb.add_child(_lbl("Güvenli yerde uyanacaksın ama EXP'nin biraz azalacak.", 20))
+	var b := _btn("Uyan")
 	b.pressed.connect(_revive)
 	vb.add_child(b)
 	death_ui.hide()
+
+
+func _build_confirm(ui: CanvasLayer) -> void:
+	confirm_ui = Control.new()
+	confirm_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(confirm_ui)
+	var dim := ColorRect.new()
+	dim.color = Color(0.05, 0.0, 0.12, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	confirm_ui.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	confirm_ui.add_child(cc)
+	var panel := PanelContainer.new()
+	var sb := _style(Color(0.08, 0.07, 0.15, 0.95))
+	sb.set_content_margin_all(28)
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.custom_minimum_size = Vector2(520, 0)
+	cc.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	panel.add_child(vb)
+	vb.add_child(_lbl("Geçit Kapısı", 40, Color("#c9a6ff")))
+	confirm_lbl = _lbl("", 21)
+	vb.add_child(confirm_lbl)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	vb.add_child(hb)
+	var yes := _btn("Gir", Color("#8a5cf0"))
+	var no := _btn("Vazgeç", Color("#3a4152"))
+	for b in [yes, no]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(b)
+	yes.pressed.connect(_confirm_gate.bind(true))
+	no.pressed.connect(_confirm_gate.bind(false))
+	confirm_ui.hide()
 
 
 func _select_gender(g: String) -> void:
@@ -970,15 +1332,19 @@ func _start_new() -> void:
 	var nm := name_edit.text.strip_edges()
 	if nm == "":
 		nm = "Kahraman"
-	_begin(sel_gender, nm, 1, 0, [], {"silah": Items.make("silah", 1, 0)})
+	_begin(sel_gender, nm, 1, 0, [], {"silah": Items.make("silah", 1, 0)}, "cayir")
 
 
 func _continue() -> void:
 	_begin(str(saved.get("gender", "erkek")), str(saved["name"]), int(saved["level"]), int(saved["xp"]),
-		saved.get("bag", []), saved.get("gear", {}))
+		saved.get("bag", []), saved.get("gear", {}), str(saved.get("zone", "cayir")))
 
 
-func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary) -> void:
+func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary, z: String) -> void:
+	if not ZONES.has(z):
+		z = "cayir"
+	if z != zone:
+		_load_zone(z)
 	for k in preview:
 		if k != g:
 			preview[k].queue_free()
@@ -992,8 +1358,8 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	hero.apply_gear()
 	hero.hp = hero.max_hp()
 	hero.mana = hero.max_mana()
-	hero.position = Vector3.ZERO
-	hero.facing = 0.0
+	hero.position = zone_spawn()
+	hero.facing = 0.0 if zone == "cayir" else PI
 	menu.hide()
 	name_edit.release_focus()
 	DisplayServer.virtual_keyboard_hide()
@@ -1002,7 +1368,7 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	playing = true
 	bag_btn.show()
 	update_bag_btn()
-	overlay.show_region("Yeşil Çayır", "Seviye 1–10 bölgesi")
+	overlay.show_region(ZONES[zone]["name"], ZONES[zone]["sub"])
 	_save()
 
 
@@ -1017,6 +1383,7 @@ func _load() -> void:
 			"xp": cf.get_value("k", "xp", 0),
 			"bag": cf.get_value("k", "bag", []),
 			"gear": cf.get_value("k", "gear", {}),
+			"zone": cf.get_value("k", "zone", "cayir"),
 		}
 
 
@@ -1030,6 +1397,7 @@ func _save() -> void:
 	cf.set_value("k", "xp", hero.xp)
 	cf.set_value("k", "bag", hero.bag)
 	cf.set_value("k", "gear", hero.gear)
+	cf.set_value("k", "zone", zone)
 	cf.save(SAVE_PATH)
 
 
