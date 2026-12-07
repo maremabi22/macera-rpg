@@ -33,5 +33,5 @@ func _ready():
 	get_tree().quit()
 func _shot(n):
 	var img = get_viewport().get_texture().get_image()
-	img.save_png("/home/user/oyun/test/%s.png" % n)
+	img.save_png(ProjectSettings.globalize_path("res://test/%s.png" % n))
 	print("SHOT ", n)

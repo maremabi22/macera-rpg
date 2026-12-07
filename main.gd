@@ -3,7 +3,7 @@ extends Node3D
 
 const SAVE_PATH := "user://kayit.cfg"
 const WORLD_R := 120.0
-const CAM_OFF := Vector3(0, 15, 7.5)
+const CAM_OFF := Vector3(0, 8.5, 9.0)
 const GOLD := Color("#ffd23f")
 const PATH_ANGLES := [0.3, 0.3 + PI / 2, 0.3 + PI, 0.3 + PI * 1.5]
 
@@ -17,6 +17,8 @@ var overlay: Overlay
 var playing := false
 var dead := false
 var saved := {}
+var fade_mats: Array[ShaderMaterial] = []
+const FADE_SHADER := preload("res://fade.gdshader")
 
 # girdi
 var joy_index := -1
@@ -218,13 +220,13 @@ func _build_nature() -> void:
 	trunk.bottom_radius = 0.28
 	trunk.height = 1.8
 	trunk.radial_segments = 8
-	_multi(trunk, Color("#7a4f2a"), trunk_x, [])
+	_multi(trunk, Color("#7a4f2a"), trunk_x, [], true, true)
 	var crown := SphereMesh.new()
 	crown.radius = 1.4
 	crown.height = 2.6
 	crown.radial_segments = 10
 	crown.rings = 6
-	_multi(crown, Color.WHITE, crown_x, crown_c)
+	_multi(crown, Color.WHITE, crown_x, crown_c, true, true)
 	var pine := CylinderMesh.new()
 	pine.top_radius = 0.0
 	pine.bottom_radius = 1.6
@@ -272,11 +274,21 @@ func _build_nature() -> void:
 	_multi(gr, Color("#3f8a30"), gr_x, [], false)
 
 
-func _multi(mesh: PrimitiveMesh, col: Color, xf: Array, cols: Array, shadows := true) -> void:
-	var m := Hero.mat(col)
-	if cols.size() > 0:
-		m.vertex_color_use_as_albedo = true
-	mesh.material = m
+func _multi(mesh: PrimitiveMesh, col: Color, xf: Array, cols: Array, shadows := true, fade := false) -> void:
+	if fade:
+		var sm := ShaderMaterial.new()
+		sm.shader = FADE_SHADER
+		sm.set_shader_parameter("base_color", col)
+		sm.set_shader_parameter("use_instance_color", cols.size() > 0)
+		sm.set_shader_parameter("hero_pos", Vector3(0, -100, 0))
+		sm.set_shader_parameter("cam_pos", Vector3(0, -100, 1))
+		fade_mats.append(sm)
+		mesh.material = sm
+	else:
+		var m := Hero.mat(col)
+		if cols.size() > 0:
+			m.vertex_color_use_as_albedo = true
+		mesh.material = m
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = cols.size() > 0
@@ -355,6 +367,9 @@ func _process(dt: float) -> void:
 	for m in monsters:
 		m.tick(dt, hero, self)
 	cam.position = cam.position.lerp(hero.position + CAM_OFF, minf(1.0, dt * 6.0))
+	for fm in fade_mats:
+		fm.set_shader_parameter("hero_pos", hero.position)
+		fm.set_shader_parameter("cam_pos", cam.position)
 	save_t += dt
 	if save_t > 10.0:
 		save_t = 0.0
