@@ -3,6 +3,7 @@ class_name Hero
 ## Oyuncunun karakteri: görünüş, istatistikler ve hareket animasyonları.
 
 const SWING := 0.35  # kılıç sallama süresi (saniye)
+const BAG_SIZE := 20
 
 var gender := "erkek"
 var hero_name := "Kahraman"
@@ -26,6 +27,19 @@ var arm_r: Node3D
 var mats: Array[StandardMaterial3D] = []
 var flashing := false
 
+# eşyalar
+var bag: Array = []
+var gear: Dictionary = {}
+var blade_mat: StandardMaterial3D
+var boot_mats: Array = []
+var hand_mats: Array = []
+var helmet: Node3D
+var helmet_mats: Array = []
+var armor: Node3D
+var armor_mats: Array = []
+var gem: MeshInstance3D
+var glow: Array = []  # [materyal, parlaklık]
+
 
 static func mat(c: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -34,14 +48,50 @@ static func mat(c: Color) -> StandardMaterial3D:
 	return m
 
 
+func gear_sum(stat: String) -> float:
+	var t := 0.0
+	for k in gear:
+		t += float(gear[k]["stats"].get(stat, 0))
+	return t
+
 func max_hp() -> float:
-	return 80.0 + level * 20.0
+	return 80.0 + level * 20.0 + gear_sum("hp")
 
 func atk() -> float:
-	return 8.0 + level * 3.0
+	return 8.0 + level * 3.0 + gear_sum("atk")
 
 func defense() -> float:
-	return 2.0 + level * 1.5
+	return 2.0 + level * 1.5 + gear_sum("def")
+
+func crit_chance() -> float:
+	return 0.10 + gear_sum("crit") / 100.0
+
+func move_speed() -> float:
+	return 5.5 * (1.0 + gear_sum("spd") / 100.0)
+
+
+## Çantadaki eşyayı giyer; o bölmede eşya varsa çantaya geri koyar.
+func equip(i: int) -> void:
+	var it: Dictionary = bag[i]
+	var old = gear.get(it["slot"])
+	gear[it["slot"]] = it
+	bag.remove_at(i)
+	if old != null:
+		bag.insert(i, old)
+	_after_gear_change()
+
+## Giyilen eşyayı çantaya koyar. Çanta doluysa false döner.
+func unequip(slot: String) -> bool:
+	if bag.size() >= BAG_SIZE:
+		return false
+	bag.append(gear[slot])
+	gear.erase(slot)
+	_after_gear_change()
+	return true
+
+func _after_gear_change() -> void:
+	hp = minf(hp, max_hp())
+	apply_gear()
 
 func xp_need() -> int:
 	return int(20.0 * pow(level, 1.5))
@@ -64,7 +114,7 @@ func setup(g: String, nm: String) -> void:
 	leg_r = _pivot(model, Vector3(-0.14, 0.85, 0))
 	for lg in [leg_l, leg_r]:
 		_cap(lg, 0.11, 0.75, pants, Vector3(0, -0.38, 0))
-		_box(lg, Vector3(0.2, 0.14, 0.3), boots, Vector3(0, -0.78, 0.04))
+		boot_mats.append(_box(lg, Vector3(0.2, 0.14, 0.3), boots, Vector3(0, -0.78, 0.04)).material_override)
 	# gövde ve kemer
 	_box(model, Vector3(0.5, 0.6, 0.3), tunic, Vector3(0, 1.17, 0))
 	_box(model, Vector3(0.52, 0.08, 0.32), Color("#6b4423"), Vector3(0, 0.92, 0))
@@ -87,12 +137,28 @@ func setup(g: String, nm: String) -> void:
 	arm_r = _pivot(model, Vector3(-0.33, 1.42, 0))
 	for ar in [arm_l, arm_r]:
 		_cap(ar, 0.085, 0.55, tunic, Vector3(0, -0.25, 0))
-		_sph(ar, 0.09, skin, Vector3(0, -0.55, 0))
+		hand_mats.append(_sph(ar, 0.09, skin, Vector3(0, -0.55, 0)).material_override)
 	# kılıç (sağ elde)
 	var sw := _pivot(arm_r, Vector3(0, -0.56, 0.02))
 	_box(sw, Vector3(0.05, 0.05, 0.22), Color("#5a3a22"), Vector3.ZERO)
 	_box(sw, Vector3(0.26, 0.05, 0.06), Color("#e2b33c"), Vector3(0, 0, 0.12))
-	_box(sw, Vector3(0.07, 0.025, 0.85), Color("#dfe6ee"), Vector3(0, 0, 0.56))
+	blade_mat = _box(sw, Vector3(0.07, 0.025, 0.85), Color("#dfe6ee"), Vector3(0, 0, 0.56)).material_override
+	# kask, zırh ve kolye taşı (eşya giyilince görünür)
+	helmet = _pivot(model, Vector3.ZERO)
+	helmet_mats.append(_sph(helmet, 0.28, Color.GRAY, Vector3(0, 1.8, -0.01), Vector3(1, 0.72, 1.06)).material_override)
+	var rim := CylinderMesh.new()
+	rim.top_radius = 0.3
+	rim.bottom_radius = 0.31
+	rim.height = 0.06
+	helmet_mats.append(_mesh(helmet, rim, Color.GRAY, Vector3(0, 1.76, -0.01)).material_override)
+	helmet.visible = false
+	armor = _pivot(model, Vector3.ZERO)
+	armor_mats.append(_box(armor, Vector3(0.56, 0.46, 0.36), Color.GRAY, Vector3(0, 1.24, 0)).material_override)
+	for s in [-1.0, 1.0]:
+		armor_mats.append(_sph(armor, 0.14, Color.GRAY, Vector3(0.3 * s, 1.44, 0)).material_override)
+	armor.visible = false
+	gem = _sph(model, 0.065, Color.WHITE, Vector3(0, 1.4, 0.2))
+	gem.visible = false
 	# yerdeki yuvarlak gölge
 	add_child(blob_shadow(0.45))
 
@@ -164,6 +230,47 @@ func _flash(on: bool) -> void:
 		m.emission_enabled = on
 		m.emission = Color(1, 0.25, 0.2)
 		m.emission_energy_multiplier = 0.8
+	if not on:
+		_apply_glow()
+
+
+func _gear_col(slot: String, default: Color) -> Color:
+	if not gear.has(slot) or int(gear[slot]["rarity"]) == 0:
+		return default
+	return Items.rarity_color(int(gear[slot]["rarity"]))
+
+func _paint(list: Array, slot: String, default: Color) -> void:
+	var c := _gear_col(slot, default)
+	var r := int(gear[slot]["rarity"]) if gear.has(slot) else 0
+	for m in list:
+		m.albedo_color = c
+		if r >= 3:
+			glow.append([m, 0.7 if r == 4 else 0.3])
+
+## Giyilen eşyaları karakterin üstünde gösterir.
+func apply_gear() -> void:
+	if model == null:
+		return
+	glow.clear()
+	_paint([blade_mat], "silah", Color("#dfe6ee"))
+	_paint(helmet_mats, "kask", Color("#9aa3ad"))
+	_paint(armor_mats, "zirh", Color("#8d949c"))
+	_paint(hand_mats, "eldiven", Color("#f2c79b"))
+	_paint(boot_mats, "ayakkabi", Color("#5a3a22"))
+	_paint([gem.material_override], "kolye", Color("#e8e8e8"))
+	helmet.visible = gear.has("kask")
+	armor.visible = gear.has("zirh")
+	gem.visible = gear.has("kolye")
+	_apply_glow()
+
+func _apply_glow() -> void:
+	for m in mats:
+		m.emission_enabled = false
+	for g in glow:
+		var m: StandardMaterial3D = g[0]
+		m.emission_enabled = true
+		m.emission = m.albedo_color
+		m.emission_energy_multiplier = g[1]
 
 
 # --- parça yapıcılar ---

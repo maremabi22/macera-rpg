@@ -18,6 +18,11 @@ var playing := false
 var dead := false
 var saved := {}
 var fade_mats: Array[ShaderMaterial] = []
+var loots: Array = []
+var bag_ui: BagUI
+var bag_btn: Button
+var ui_open := false
+var full_msg_t := 0.0
 const FADE_SHADER := preload("res://fade.gdshader")
 
 # girdi
@@ -66,6 +71,21 @@ func _ready() -> void:
 		preview[g] = h
 	_build_menu(ui)
 	_build_death(ui)
+	bag_btn = _btn("Çanta", Color("#8a5a2b"))
+	bag_btn.anchor_left = 1.0
+	bag_btn.anchor_right = 1.0
+	bag_btn.offset_left = -220
+	bag_btn.offset_right = -36
+	bag_btn.offset_top = 18
+	bag_btn.offset_bottom = 82
+	bag_btn.pressed.connect(open_bag)
+	ui.add_child(bag_btn)
+	bag_btn.hide()
+	bag_ui = BagUI.new()
+	bag_ui.game = self
+	ui.add_child(bag_ui)
+	bag_ui.hide()
+	ui.move_child(death_ui, -1)
 	_select_gender(str(saved.get("gender", "erkek")))
 
 
@@ -361,9 +381,10 @@ func _spawn_monsters() -> void:
 # ---------------- Oyun döngüsü ----------------
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
-	if not playing:
+	if not playing or ui_open:
 		return
 	_player_update(dt)
+	_update_loot(dt)
 	for m in monsters:
 		m.tick(dt, hero, self)
 	cam.position = cam.position.lerp(hero.position + CAM_OFF, minf(1.0, dt * 6.0))
@@ -386,7 +407,7 @@ func _player_update(dt: float) -> void:
 		mv = Vector2(kx, ky).normalized()
 	hero.moving = mv.length() > 0.15
 	if hero.moving:
-		var v := Vector3(mv.x, 0, mv.y) * 5.5 * minf(1.0, mv.length())
+		var v := Vector3(mv.x, 0, mv.y) * hero.move_speed() * minf(1.0, mv.length())
 		if hero.attack_t > 0.0:
 			v *= 0.4
 		hero.position = resolve(hero.position + v * dt, 0.45)
@@ -442,7 +463,7 @@ func _do_hit() -> void:
 		if d > 0.6 and fwd.dot(dv / d) < 0.25:
 			continue
 		var dmg := hero.atk() * randf_range(0.85, 1.15)
-		var crit := randf() < 0.12
+		var crit := randf() < hero.crit_chance()
 		if crit:
 			dmg *= 1.8
 		overlay.pop_text(m.position + Vector3(0, m.top_h(), 0), str(int(dmg)) + ("!" if crit else ""), GOLD if crit else Color.WHITE, crit)
@@ -459,6 +480,7 @@ func _monster_killed(m: Monster) -> void:
 		gain = int(gain * 0.6)
 	overlay.pop_text(m.position + Vector3(0, m.top_h() + 0.6, 0), "+%d EXP" % gain, Color("#7cc4ff"), false)
 	_burst(m.position + Vector3(0, 0.5, 0), GOLD if m.elite else Color("#e8f5c8"), 18)
+	_roll_drops(m)
 	hero.xp += gain
 	var up := false
 	while hero.xp >= hero.xp_need():
@@ -470,6 +492,122 @@ func _monster_killed(m: Monster) -> void:
 		overlay.level_up(hero.level)
 		_burst(hero.position + Vector3(0, 1, 0), GOLD, 50)
 		_save()
+
+
+# ---------------- Eşya düşürme ve toplama ----------------
+func _roll_drops(m: Monster) -> void:
+	var n := 0
+	if m.elite:
+		n = 2 if randf() < 0.5 else 1
+	elif randf() < 0.28:
+		n = 1
+	for i in n:
+		var p := m.position + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))
+		_spawn_loot(resolve(p, 0.3), Items.roll(m.level, m.elite))
+
+
+func _spawn_loot(pos: Vector3, it: Dictionary) -> void:
+	var col := Items.rarity_color(int(it["rarity"]))
+	var nd := Node3D.new()
+	nd.position = pos
+	add_child(nd)
+	var sack := SphereMesh.new()
+	sack.radius = 0.26
+	sack.height = 0.46
+	var sm := _inst(sack, Color("#9a6a3a"), Vector3(0, 0.3, 0), nd)
+	var tie := SphereMesh.new()
+	tie.radius = 0.1
+	tie.height = 0.2
+	var tm := _inst(tie, col, Vector3(0, 0.26, 0), sm)
+	tm.material_override.emission_enabled = true
+	tm.material_override.emission = col
+	var beam := CylinderMesh.new()
+	beam.top_radius = 0.05
+	beam.bottom_radius = 0.12
+	beam.height = 3.0 + int(it["rarity"]) * 0.8
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(col, 0.45)
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var bi := MeshInstance3D.new()
+	bi.mesh = beam
+	bi.material_override = bm
+	bi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bi.position.y = beam.height / 2.0
+	nd.add_child(bi)
+	loots.append({"node": nd, "sack": sm, "item": it, "t": randf() * 3.0})
+
+
+func _update_loot(dt: float) -> void:
+	full_msg_t -= dt
+	for i in range(loots.size() - 1, -1, -1):
+		var L: Dictionary = loots[i]
+		L["t"] += dt
+		var nd: Node3D = L["node"]
+		var sk: Node3D = L["sack"]
+		sk.position.y = 0.3 + sin(float(L["t"]) * 3.0) * 0.08
+		sk.rotation.y += dt
+		if float(L["t"]) > 120.0:
+			nd.queue_free()
+			loots.remove_at(i)
+			continue
+		var dv := nd.position - hero.position
+		dv.y = 0.0
+		if dead or dv.length() > 1.3:
+			continue
+		if hero.bag.size() >= Hero.BAG_SIZE:
+			if full_msg_t <= 0.0:
+				overlay.notify("Çanta dolu! Bir eşya giy ya da at.", Color("#ff6b6b"))
+				full_msg_t = 3.0
+			continue
+		hero.bag.append(L["item"])
+		_announce_item(L["item"], nd.position)
+		nd.queue_free()
+		loots.remove_at(i)
+		update_bag_btn()
+
+
+func _announce_item(it: Dictionary, pos: Vector3) -> void:
+	var r := int(it["rarity"])
+	var col := Items.rarity_color(r)
+	overlay.notify("%s  ·  %s" % [Items.RARITY_NAMES[r], it["name"]], col)
+	if r >= 3:
+		_burst(pos + Vector3(0, 0.6, 0), col, 30 if r == 4 else 18)
+	if r == 4:
+		overlay.banner("EFSANEVİ EŞYA!", it["name"], col)
+
+
+func update_bag_btn() -> void:
+	if hero != null:
+		bag_btn.text = "Çanta %d/%d" % [hero.bag.size(), Hero.BAG_SIZE]
+
+
+func open_bag() -> void:
+	if dead or not playing:
+		return
+	ui_open = true
+	joy_index = -1
+	joy_vec = Vector2.ZERO
+	atk_held = false
+	atk_touch = -1
+	hero.moving = false
+	bag_btn.hide()
+	bag_ui.open()
+
+
+func close_bag() -> void:
+	ui_open = false
+	bag_ui.hide()
+	bag_btn.show()
+	_save()
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and (ev.keycode == KEY_B or ev.keycode == KEY_I):
+		if ui_open:
+			close_bag()
+		else:
+			open_bag()
 
 
 func monster_hits(m: Monster) -> void:
@@ -536,7 +674,7 @@ func _burst(pos: Vector3, col: Color, n: int) -> void:
 
 # ---------------- Dokunma ve klavye ----------------
 func _input(ev: InputEvent) -> void:
-	if not playing or dead:
+	if not playing or dead or ui_open:
 		return
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
@@ -690,14 +828,15 @@ func _start_new() -> void:
 	var nm := name_edit.text.strip_edges()
 	if nm == "":
 		nm = "Kahraman"
-	_begin(sel_gender, nm, 1, 0)
+	_begin(sel_gender, nm, 1, 0, [], {"silah": Items.make("silah", 1, 0)})
 
 
 func _continue() -> void:
-	_begin(str(saved.get("gender", "erkek")), str(saved["name"]), int(saved["level"]), int(saved["xp"]))
+	_begin(str(saved.get("gender", "erkek")), str(saved["name"]), int(saved["level"]), int(saved["xp"]),
+		saved.get("bag", []), saved.get("gear", {}))
 
 
-func _begin(g: String, nm: String, lv: int, x: int) -> void:
+func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary) -> void:
 	for k in preview:
 		if k != g:
 			preview[k].queue_free()
@@ -706,6 +845,9 @@ func _begin(g: String, nm: String, lv: int, x: int) -> void:
 	hero.hero_name = nm
 	hero.level = lv
 	hero.xp = x
+	hero.bag = bag
+	hero.gear = gear
+	hero.apply_gear()
 	hero.hp = hero.max_hp()
 	hero.position = Vector3.ZERO
 	hero.facing = 0.0
@@ -715,6 +857,8 @@ func _begin(g: String, nm: String, lv: int, x: int) -> void:
 	cam.position = hero.position + CAM_OFF
 	cam.rotation = Vector3(-atan2(CAM_OFF.y, CAM_OFF.z), 0, 0)
 	playing = true
+	bag_btn.show()
+	update_bag_btn()
 	overlay.show_region("Yeşil Çayır", "Seviye 1–10 bölgesi")
 	_save()
 
@@ -728,6 +872,8 @@ func _load() -> void:
 			"gender": cf.get_value("k", "gender", "erkek"),
 			"level": cf.get_value("k", "level", 1),
 			"xp": cf.get_value("k", "xp", 0),
+			"bag": cf.get_value("k", "bag", []),
+			"gear": cf.get_value("k", "gear", {}),
 		}
 
 
@@ -739,6 +885,8 @@ func _save() -> void:
 	cf.set_value("k", "gender", hero.gender)
 	cf.set_value("k", "level", hero.level)
 	cf.set_value("k", "xp", hero.xp)
+	cf.set_value("k", "bag", hero.bag)
+	cf.set_value("k", "gear", hero.gear)
 	cf.save(SAVE_PATH)
 
 

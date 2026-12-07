@@ -10,26 +10,31 @@ func _ready():
 	_shot("menu")
 	g.name_edit.text = "Ada"
 	g._start_new()
-	await get_tree().create_timer(1.0).timeout
-	_shot("koy")
-	# en yakın canavara yürü ve saldır
-	var m = null
-	var bd = 1e9
-	for x in g.monsters:
-		var d = x.position.length()
-		if d < bd: bd = d; m = x
-	g.hero.position = m.position + Vector3(0, 0, 2.5)
-	g.cam.position = g.hero.position + g.CAM_OFF
-	for i in 12:
-		g.try_attack()
-		await get_tree().create_timer(0.3).timeout
-	g.hero.xp = g.hero.xp_need() - 1
-	g._monster_killed(g.monsters[1])
 	await get_tree().create_timer(0.5).timeout
-	_shot("savas")
-	g._die()
+	# yere farklı nadirlikte eşyalar koy
+	for r in 5:
+		g._spawn_loot(Vector3(-3 + r * 1.6, 0, 3.5), Items.make(Items.SLOTS[r], 3, r))
 	await get_tree().create_timer(1.0).timeout
-	_shot("olum")
+	_shot("ganimet")
+	# eşyaları topla
+	for r in 5:
+		g.hero.position = Vector3(-3 + r * 1.6, 0, 3.5)
+		await get_tree().create_timer(0.15).timeout
+	for i in 6:
+		g.hero.bag.append(Items.roll(randi_range(1, 9), i % 2 == 0))
+	_shot("topla")
+	g.hero.equip(2)
+	g.hero.equip(1)
+	g.open_bag()
+	await get_tree().create_timer(1.0).timeout
+	_shot("canta")
+	g.bag_ui._on_tap(g.bag_ui.bag_slots[0])
+	await get_tree().create_timer(0.5).timeout
+	_shot("detay")
+	g.bag_ui.detail.hide()
+	g.close_bag()
+	await get_tree().create_timer(0.8).timeout
+	_shot("giyili")
 	get_tree().quit()
 func _shot(n):
 	var img = get_viewport().get_texture().get_image()

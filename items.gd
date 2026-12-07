@@ -1,0 +1,125 @@
+extends RefCounted
+class_name Items
+## Eşya sistemi: eşya üretme, nadirlik, isimler ve simgeler.
+
+const SLOTS := ["silah", "kask", "zirh", "eldiven", "ayakkabi", "kolye", "yuzuk"]
+const SLOT_NAMES := {"silah": "Silah", "kask": "Kask", "zirh": "Zırh", "eldiven": "Eldiven", "ayakkabi": "Ayakkabı", "kolye": "Kolye", "yuzuk": "Yüzük"}
+const RARITY_NAMES := ["Sıradan", "Sağlam", "Nadir", "Destansı", "Efsanevi"]
+const RARITY_COLORS := [Color("#b8bcc4"), Color("#5fd35f"), Color("#4aa3ff"), Color("#c46bff"), Color("#ff9a2e")]
+const RARITY_MULT := [1.0, 1.35, 1.8, 2.5, 3.5]
+const STAT_ORDER := ["atk", "def", "hp", "crit", "spd"]
+const STAT_NAMES := {"atk": "Saldırı", "def": "Savunma", "hp": "Can", "crit": "Kritik %", "spd": "Hız %"}
+
+# Seviye 1-3, 4-6, 7+ için temel isimler
+const BASE_NAMES := {
+	"silah": ["Tahta Kılıç", "Demir Kılıç", "Çelik Kılıç"],
+	"kask": ["Deri Başlık", "Demir Miğfer", "Çelik Miğfer"],
+	"zirh": ["Kumaş Yelek", "Zincir Zırh", "Plaka Zırh"],
+	"eldiven": ["Deri Eldiven", "Perçinli Eldiven", "Çelik Eldiven"],
+	"ayakkabi": ["Deri Çizme", "Gezgin Çizmesi", "Rüzgar Çizmesi"],
+	"kolye": ["Bakır Kolye", "Gümüş Kolye", "Altın Kolye"],
+	"yuzuk": ["Bakır Yüzük", "Gümüş Yüzük", "Altın Yüzük"],
+}
+const LEGEND_NAMES := {
+	"silah": "Güneş Kılıcı", "kask": "Ejder Miğferi", "zirh": "Yıldız Zırhı", "eldiven": "Dev Yumruğu",
+	"ayakkabi": "Şimşek Çizmesi", "kolye": "Anka Kolyesi", "yuzuk": "Zaman Yüzüğü",
+}
+
+
+static func rarity_color(r: int) -> Color:
+	return RARITY_COLORS[clampi(r, 0, 4)]
+
+
+## Yaratık öldüğünde rastgele bir eşya üretir.
+static func roll(lvl: int, elite: bool) -> Dictionary:
+	var w: Array = [0.0, 45.0, 35.0, 15.0, 5.0] if elite else [62.0, 26.0, 9.0, 2.6, 0.4]
+	var total := 0.0
+	for x in w:
+		total += x
+	var pick := randf() * total
+	var r := 0
+	for i in w.size():
+		pick -= w[i]
+		if pick <= 0.0:
+			r = i
+			break
+	return make(SLOTS.pick_random(), lvl, r)
+
+
+static func make(slot: String, lvl: int, r: int) -> Dictionary:
+	var L := float(lvl)
+	var m: float = RARITY_MULT[r]
+	var st := {}
+	match slot:
+		"silah":
+			st["atk"] = 3.0 + L * 2.0
+		"kask":
+			st["def"] = 1.0 + L * 0.8
+			st["hp"] = 5.0 + L * 4.0
+		"zirh":
+			st["def"] = 2.0 + L * 1.4
+			st["hp"] = 8.0 + L * 6.0
+		"eldiven":
+			st["def"] = 0.5 + L * 0.5
+			st["crit"] = 2.0
+		"ayakkabi":
+			st["def"] = 0.5 + L * 0.5
+			st["spd"] = 4.0
+		"kolye":
+			st["hp"] = 10.0 + L * 8.0
+		"yuzuk":
+			st["atk"] = 1.0 + L * 1.0
+			st["crit"] = 2.0
+	for k in st.keys():
+		var km := pow(m, 0.6) if (k == "crit" or k == "spd") else m
+		st[k] = float(st[k]) * km * randf_range(0.9, 1.1)
+	# nadir ve üstü eşyalara ek özellikler
+	for i in maxi(0, r - 1):
+		var k: String = STAT_ORDER.pick_random()
+		var base: float = {"atk": 1.0 + L * 0.6, "def": 1.0 + L * 0.5, "hp": 5.0 + L * 3.0, "crit": 2.0, "spd": 3.0}[k]
+		st[k] = float(st.get(k, 0.0)) + base * m * 0.5
+	for k in st.keys():
+		st[k] = maxi(1, roundi(st[k]))
+	var tier := 0 if lvl <= 3 else (1 if lvl <= 6 else 2)
+	var nm: String = LEGEND_NAMES[slot] if r == 4 else BASE_NAMES[slot][tier]
+	return {"slot": slot, "name": nm, "rarity": r, "lvl": lvl, "stats": st}
+
+
+## Bir bölmenin simgesini çizer (ItemSlot'un _draw'ı içinden çağrılır).
+static func draw_icon(ci: CanvasItem, slot: String, c: Vector2, s: float, col: Color) -> void:
+	match slot:
+		"silah":
+			ci.draw_line(c + Vector2(-0.55, 0.55) * s, c + Vector2(0.9, -0.9) * s, col, s * 0.24)
+			ci.draw_line(c + Vector2(-0.8, 0.1) * s, c + Vector2(-0.1, 0.8) * s, col, s * 0.2)
+			ci.draw_line(c + Vector2(-0.55, 0.55) * s, c + Vector2(-0.9, 0.9) * s, col.darkened(0.35), s * 0.22)
+		"kask":
+			var pts := PackedVector2Array()
+			for i in 13:
+				var a := PI + float(i) / 12.0 * PI
+				pts.append(c + Vector2(cos(a), sin(a) * 1.05) * s + Vector2(0, s * 0.35))
+			ci.draw_colored_polygon(pts, col)
+			ci.draw_rect(Rect2(c + Vector2(-1.1, 0.3) * s, Vector2(2.2, 0.3) * s), col.darkened(0.25))
+		"zirh":
+			var p := [Vector2(-0.7, -0.85), Vector2(-0.28, -0.85), Vector2(0, -0.6), Vector2(0.28, -0.85), Vector2(0.7, -0.85),
+				Vector2(1.0, -0.3), Vector2(0.62, -0.15), Vector2(0.62, 0.9), Vector2(-0.62, 0.9), Vector2(-0.62, -0.15), Vector2(-1.0, -0.3)]
+			var pts := PackedVector2Array()
+			for v in p:
+				pts.append(c + v * s)
+			ci.draw_colored_polygon(pts, col)
+		"eldiven":
+			ci.draw_rect(Rect2(c + Vector2(-0.5, -0.45) * s, Vector2(1.0, 1.35) * s), col)
+			ci.draw_circle(c + Vector2(-0.62, 0.15) * s, s * 0.26, col)
+			for i in 4:
+				ci.draw_line(c + Vector2(-0.38 + i * 0.25, -0.4) * s, c + Vector2(-0.38 + i * 0.25, -0.95) * s, col, s * 0.2)
+		"ayakkabi":
+			var p := [Vector2(-0.45, -0.9), Vector2(0.15, -0.9), Vector2(0.15, 0.25), Vector2(0.95, 0.4), Vector2(0.95, 0.9), Vector2(-0.45, 0.9)]
+			var pts := PackedVector2Array()
+			for v in p:
+				pts.append(c + v * s)
+			ci.draw_colored_polygon(pts, col)
+		"kolye":
+			ci.draw_arc(c + Vector2(0, -0.45) * s, s * 0.75, 0.0, PI, 18, col, s * 0.14, true)
+			ci.draw_circle(c + Vector2(0, 0.5) * s, s * 0.3, col)
+		"yuzuk":
+			ci.draw_arc(c + Vector2(0, 0.2) * s, s * 0.6, 0.0, TAU, 28, col, s * 0.2, true)
+			ci.draw_circle(c + Vector2(0, -0.55) * s, s * 0.26, col)

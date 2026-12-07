@@ -4,8 +4,11 @@ class_name Overlay
 
 var game
 var pops: Array = []
-var lvl_t := 0.0
-var lvl_n := 0
+var big_t := 0.0
+var big_title := ""
+var big_sub := ""
+var big_col := Color.WHITE
+var notes: Array = []
 var region_t := 0.0
 var region_name := ""
 var region_sub := ""
@@ -26,8 +29,18 @@ func pop_text(p: Vector3, text: String, col: Color, big: bool) -> void:
 	pops.append({"p": p, "text": text, "col": col, "t": 0.0, "big": big})
 
 func level_up(n: int) -> void:
-	lvl_n = n
-	lvl_t = 2.8
+	banner("SEVİYE ATLADIN!", "Seviye %d  ·  Can, saldırı ve savunma arttı" % n, GOLD)
+
+func banner(title: String, sub: String, col: Color) -> void:
+	big_title = title
+	big_sub = sub
+	big_col = col
+	big_t = 2.8
+
+func notify(text: String, col: Color) -> void:
+	notes.append({"text": text, "col": col, "t": 0.0})
+	if notes.size() > 4:
+		notes.pop_front()
 
 func show_region(a: String, b: String) -> void:
 	region_name = a
@@ -39,7 +52,10 @@ func _process(dt: float) -> void:
 	for p in pops:
 		p["t"] += dt
 	pops = pops.filter(func(p): return p["t"] < 1.0)
-	lvl_t -= dt
+	big_t -= dt
+	for n in notes:
+		n["t"] += dt
+	notes = notes.filter(func(n): return n["t"] < 3.0)
 	region_t -= dt
 	queue_redraw()
 
@@ -75,11 +91,16 @@ func _draw() -> void:
 		_text_c(cam.unproject_position(wp), p["text"], 32 if p["big"] else 24, c)
 	_hud(hero)
 	_controls()
-	if lvl_t > 0.0:
-		var a := clampf(lvl_t, 0.0, 1.0)
+	if big_t > 0.0:
+		var a := clampf(big_t, 0.0, 1.0)
 		var cy := size.y * 0.32
-		_text_c(Vector2(size.x / 2, cy), "SEVİYE ATLADIN!", 58, Color(GOLD, a))
-		_text_c(Vector2(size.x / 2, cy + 46), "Seviye %d  ·  Can, saldırı ve savunma arttı" % lvl_n, 24, Color(1, 1, 1, a))
+		_text_c(Vector2(size.x / 2, cy), big_title, 58, Color(big_col, a))
+		_text_c(Vector2(size.x / 2, cy + 46), big_sub, 24, Color(1, 1, 1, a))
+	for i in notes.size():
+		var n: Dictionary = notes[i]
+		var c: Color = n["col"]
+		c.a = clampf(3.0 - float(n["t"]), 0.0, 1.0)
+		_text_c(Vector2(size.x / 2, size.y * 0.62 + i * 32), n["text"], 22, c)
 	if region_t > 0.0:
 		var a := clampf(region_t, 0.0, 1.0)
 		_text_c(Vector2(size.x / 2, size.y * 0.22), region_name, 50, Color(1, 1, 1, a))
