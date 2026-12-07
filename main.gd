@@ -126,6 +126,18 @@ const ZONES := {
 		"ground": "#2f5a31", "patch": "#274d2a", "dirt": "#6e5a3e",
 		"ambient": "#5f6f96", "sun": 0.5, "sky_top": "#1f3552", "sky_hor": "#6f8794",
 	},
+	"magara": {
+		"name": "Sümük Mağarası", "sub": "Zindan  ·  Seviye 5–8", "min_lvl": 5, "dungeon": true, "parent": "cayir",
+		"ground": "#101014", "patch": "#18171d", "dirt": "#55525e", "wall": "#4b4854",
+		"ambient": "#4a4560", "sun": 0.12, "sky_top": "#050508", "sky_hor": "#0c0c12",
+		"mobs": ["sumuk", "sumuk", "mantar"], "lv": [5, 7], "boss": "kral_sumuk", "boss_lv": 8, "deco": "#5fd35f",
+	},
+	"yuva": {
+		"name": "Örümcek Yuvası", "sub": "Zindan  ·  Seviye 15–18", "min_lvl": 15, "dungeon": true, "parent": "orman",
+		"ground": "#0d0a10", "patch": "#151019", "dirt": "#4d4258", "wall": "#3d3346",
+		"ambient": "#4a3a5c", "sun": 0.12, "sky_top": "#050308", "sky_hor": "#0c0810",
+		"mobs": ["orumcek", "orumcek", "zmantar", "kurt"], "lv": [15, 17], "boss": "kralice", "boss_lv": 18, "deco": "#e8e0f0",
+	},
 }
 
 var zone := "cayir"
@@ -139,6 +151,14 @@ var sky_mat: ProceduralSkyMaterial
 var sun: DirectionalLight3D
 var gate_cd := 0.0
 var pending_gate = null
+# zindan
+var walk: Array = []        # yürünebilir alan: ["c", merkez, yarıçap] ya da ["s", a, b, yarı genişlik]
+var telegraphs: Array = []  # boss saldırı uyarı daireleri
+var boss: Monster
+var hero_light: OmniLight3D
+
+func is_dungeon() -> bool:
+	return ZONES[zone].get("dungeon", false)
 
 
 func _build_env() -> void:
@@ -179,21 +199,46 @@ func _load_zone(z: String) -> void:
 	fade_mats.clear()
 	gates.clear()
 	map_houses.clear()
+	walk.clear()
+	for t in telegraphs:
+		t["node"].queue_free()
+	telegraphs.clear()
+	boss = null
 	zone = z
 	world = Node3D.new()
 	add_child(world)
 	_apply_env(ZONES[z])
-	if z == "orman":
+	if ZONES[z].get("dungeon", false):
+		_build_dungeon(ZONES[z])
+	elif z == "orman":
 		_build_orman()
+		_spawn_monsters()
 	else:
 		_build_cayir()
-	_spawn_monsters()
+		_spawn_monsters()
+	_update_hero_light()
+
+
+## Zindanda kahramanın etrafını aydınlatan ışık.
+func _update_hero_light() -> void:
+	if hero == null:
+		return
+	if hero_light == null:
+		hero_light = OmniLight3D.new()
+		hero_light.light_color = Color("#ffd9a8")
+		hero_light.light_energy = 1.4
+		hero_light.omni_range = 10.0
+		hero_light.position = Vector3(0, 3.0, 0)
+		hero.add_child(hero_light)
+	hero_light.visible = is_dungeon()
 
 
 ## Bölgede doğulan / uyanılan yer.
 func zone_spawn() -> Vector3:
 	if zone == "orman":
 		return Vector3(-100, 0, 3)
+	if is_dungeon():
+		return Vector3.ZERO
 	return Vector3.ZERO
 
 
@@ -248,7 +293,8 @@ func _build_ground(z: Dictionary) -> void:
 func _build_cayir() -> void:
 	clear_r = 18.0
 	var north := 0.3 + PI
-	paths = [[0.3, 8.0, 54.0], [0.3 + PI / 2, 8.0, 54.0], [north, 8.0, 112.0], [0.3 + PI * 1.5, 8.0, 54.0]]
+	var east := 0.3 + PI / 2
+	paths = [[0.3, 8.0, 54.0], [east, 8.0, 58.0], [north, 8.0, 112.0], [0.3 + PI * 1.5, 8.0, 54.0]]
 	var z: Dictionary = ZONES["cayir"]
 	_build_ground(z)
 	_inst(_disc(11.0), Color("#b8935a"), Vector3(0, 0.02, 0))
@@ -263,12 +309,13 @@ func _build_cayir() -> void:
 	_inst(_disc(0.85), Color("#3f8fd8"), Vector3(4, 0.92, -3))
 	_add_obstacle(Vector2(4, -3), 1.1)
 	_gate(Vector3(sin(north), 0, cos(north)) * 112.0, north, "orman")
+	_gate(Vector3(sin(east), 0, cos(east)) * 58.0, east, "magara", "cave")
 	_build_nature()
 
 
 func _build_orman() -> void:
 	clear_r = 9.0
-	paths = [[-PI / 2, 0.0, 112.0], [0.0, 8.0, 70.0], [PI * 0.75, 8.0, 60.0]]
+	paths = [[-PI / 2, 0.0, 112.0], [0.0, 8.0, 70.0], [PI * 0.75, 8.0, 62.0]]
 	var z: Dictionary = ZONES["orman"]
 	_build_ground(z)
 	_inst(_disc(8.0), Color("#5c4a33"), Vector3(0, 0.02, 0))
@@ -279,6 +326,7 @@ func _build_orman() -> void:
 		_inst(_box(Vector3(0.9, 2.2 + (i % 2) * 0.8, 0.6)), Color("#6d7078"), p + Vector3(0, 1.2, 0)).rotation.y = a
 		_add_obstacle(Vector2(p.x, p.z), 0.6)
 	_gate(Vector3(-112.0, 0, 0), -PI / 2, "cayir")
+	_gate(Vector3(sin(PI * 0.75), 0, cos(PI * 0.75)) * 62.0, PI * 0.75, "yuva", "cave")
 	_campfire(Vector3(-101, 0, -3.5))
 	_build_forest()
 
@@ -299,12 +347,16 @@ func _house(pos: Vector3, rot: float) -> void:
 	map_houses.append(Vector2(pos.x, pos.z))
 
 
-## Bölgeler arası geçit kapısı.
-func _gate(pos: Vector3, rot: float, to: String) -> void:
+## Bölgeler arası teleport kapısı. style: "arch" (taş kemer), "cave" (mağara ağzı), "pad" (yerde ışınlanma dairesi)
+func _gate(pos: Vector3, rot: float, to: String, style := "arch") -> void:
 	var g := Node3D.new()
 	g.position = pos
 	g.rotation.y = rot
 	world.add_child(g)
+	var tz: Dictionary = ZONES[to]
+	if style != "arch":
+		_gate_pad(g, pos, to, style)
+		return
 	var stone := Color("#7d7f86")
 	for s in [-1.0, 1.0]:
 		_inst(_box(Vector3(0.8, 4.2, 0.8)), stone, Vector3(1.9 * s, 2.1, 0), g)
@@ -341,16 +393,66 @@ func _gate(pos: Vector3, rot: float, to: String) -> void:
 	light.omni_range = 7.0
 	light.position = Vector3(0, 2.2, 0)
 	g.add_child(light)
-	var tz: Dictionary = ZONES[to]
+	g.add_child(_gate_label(tz, 6.0))
+	gates.append({"pos": pos, "to": to, "swirl": swirl})
+
+
+func _gate_label(tz: Dictionary, y: float) -> Label3D:
 	var lbl := Label3D.new()
-	lbl.text = tz["name"] if int(tz["min_lvl"]) <= 1 else "%s\nSv. %d+" % [tz["name"], int(tz["min_lvl"])]
+	var lv := "" if int(tz["min_lvl"]) <= 1 else "\nSv. %d+" % int(tz["min_lvl"])
+	if tz.get("dungeon", false):
+		lv = "\nZindan  ·  Sv. %d+" % int(tz["min_lvl"])
+	lbl.text = str(tz["name"]) + lv
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 64
 	lbl.outline_size = 16
 	lbl.pixel_size = 0.0075
 	lbl.modulate = Color("#e6d6ff")
-	lbl.position = Vector3(0, 6.0, 0)
-	g.add_child(lbl)
+	lbl.position = Vector3(0, y, 0)
+	return lbl
+
+
+func _gate_pad(g: Node3D, pos: Vector3, to: String, style: String) -> void:
+	var tz: Dictionary = ZONES[to]
+	if style == "cave":
+		# arkada kayalık tepe ve karanlık mağara ağzı
+		var mound := SphereMesh.new()
+		mound.radius = 4.0
+		mound.height = 8.0
+		_inst(mound, Color("#6d6f76"), Vector3(0, 0.6, 5.2), g).scale = Vector3(1.4, 0.75, 1.0)
+		_inst(_box(Vector3(2.6, 2.4, 1.0)), Color("#08080b"), Vector3(0, 1.2, 1.7), g)
+		for s in [-1.0, 1.0]:
+			_inst(_box(Vector3(0.6, 2.8, 0.9)), Color("#55575e"), Vector3(1.6 * s, 1.4, 1.6), g)
+		var mw := g.transform * Vector3(0, 0, 5.2)
+		_add_obstacle(Vector2(mw.x, mw.z), 3.8)
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.4
+	disc.bottom_radius = 1.4
+	disc.height = 0.05
+	disc.radial_segments = 40
+	var pad := MeshInstance3D.new()
+	pad.mesh = disc
+	pad.material_override = _glow_mat(Color(0.55, 0.3, 1.0, 0.55))
+	pad.position = Vector3(0, 0.05, 0)
+	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(pad)
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.55
+	tm.outer_radius = 0.8
+	var swirl := MeshInstance3D.new()
+	swirl.mesh = tm
+	swirl.material_override = _glow_mat(Color(0.85, 0.7, 1.0, 0.85))
+	swirl.position = Vector3(0, 0.12, 0)
+	swirl.scale = Vector3(1, 0.3, 1)
+	swirl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(swirl)
+	var light := OmniLight3D.new()
+	light.light_color = Color("#a070ff")
+	light.light_energy = 1.5
+	light.omni_range = 6.0
+	light.position = Vector3(0, 1.5, 0)
+	g.add_child(light)
+	g.add_child(_gate_label(tz, 4.2 if style == "cave" else 3.0))
 	gates.append({"pos": pos, "to": to, "swirl": swirl})
 
 
@@ -565,7 +667,9 @@ func _add_obstacle(c: Vector2, r: float) -> void:
 ## Bir noktayı dünya sınırına ve engellere (ağaç, ev, kaya) göre düzeltir.
 func resolve(p: Vector3, r: float) -> Vector3:
 	var q := Vector2(p.x, p.z)
-	if q.length() > WORLD_R:
+	if not walk.is_empty():
+		q = _clamp_walk(q, r)
+	elif q.length() > WORLD_R:
 		q = q.normalized() * WORLD_R
 	var cx := floori(q.x / 6.0)
 	var cy := floori(q.y / 6.0)
@@ -582,6 +686,225 @@ func resolve(p: Vector3, r: float) -> Vector3:
 					var l := d.length()
 					q = c + (d / l * rr if l > 0.001 else Vector2(rr, 0))
 	return Vector3(q.x, p.y, q.y)
+
+
+## Zindanda bir noktayı odaların ve koridorların içinde tutar.
+func _clamp_walk(q: Vector2, r: float) -> Vector2:
+	var best := q
+	var bd := INF
+	for w in walk:
+		var cand: Vector2
+		if w[0] == "c":
+			var c: Vector2 = w[1]
+			var lim: float = w[2] - r
+			var d := q - c
+			if d.length() <= lim:
+				return q
+			cand = c + d.normalized() * lim
+		else:
+			var a: Vector2 = w[1]
+			var b: Vector2 = w[2]
+			var lim: float = w[3] - r
+			var ab := b - a
+			var cp := a + ab * clampf((q - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			var v := q - cp
+			if v.length() <= lim:
+				return q
+			cand = cp + v.normalized() * lim
+		if q.distance_to(cand) < bd:
+			bd = q.distance_to(cand)
+			best = cand
+	return best
+
+
+func _in_walk(q: Vector2, margin: float) -> bool:
+	for w in walk:
+		if w[0] == "c":
+			if q.distance_to(w[1]) < float(w[2]) + margin:
+				return true
+		else:
+			var a: Vector2 = w[1]
+			var ab: Vector2 = w[2] - a
+			var cp := a + ab * clampf((q - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			if q.distance_to(cp) < float(w[3]) + margin:
+				return true
+	return false
+
+
+## Zindan: giriş odası, iki yaratık odası ve boss odası.
+func _build_dungeon(z: Dictionary) -> void:
+	paths = []
+	clear_r = 0.0
+	var rooms := [[Vector2(0, 0), 8.0], [Vector2(0, -34), 10.0], [Vector2(18, -62), 10.0], [Vector2(18, -100), 15.0]]
+	var halls := [[Vector2(0, -6), Vector2(0, -26), 2.6], [Vector2(0, -42), Vector2(14, -55), 2.6], [Vector2(18, -70), Vector2(18, -87), 3.0]]
+	for rm in rooms:
+		walk.append(["c", rm[0], rm[1]])
+	for h in halls:
+		walk.append(["s", h[0], h[1], h[2]])
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(300, 300)
+	var ground := _inst(pm, Color(z["ground"]), Vector3.ZERO)
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var floor_col := Color(z["dirt"])
+	for rm in rooms:
+		var c: Vector2 = rm[0]
+		var d := _inst(_disc(rm[1] + 0.6), floor_col, Vector3(c.x, 0.02, c.y))
+		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for h in halls:
+		var a: Vector2 = h[0]
+		var b: Vector2 = h[1]
+		var mid := (a + b) / 2.0
+		var mi := _inst(_box(Vector3(h[2] * 2.0 + 0.6, 0.04, a.distance_to(b) + 1.0)), floor_col.darkened(0.08), Vector3(mid.x, 0.025, mid.y))
+		mi.rotation.y = atan2(b.x - a.x, b.y - a.y)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# duvarlar: odaların ve koridorların kenarına kaya bloklar (geçitler açık kalır)
+	var wall_pts: Array = []
+	for rm in rooms:
+		var c: Vector2 = rm[0]
+		var rr: float = rm[1] + 0.9
+		var n := int(TAU * rr / 1.5)
+		for i in n:
+			var a := i * TAU / n
+			wall_pts.append(c + Vector2(sin(a), cos(a)) * rr)
+	for h in halls:
+		var a: Vector2 = h[0]
+		var b: Vector2 = h[1]
+		var dir := (b - a).normalized()
+		var side := Vector2(-dir.y, dir.x)
+		var n := int(a.distance_to(b) / 1.5) + 1
+		for i in n + 1:
+			var p := a.lerp(b, float(i) / n)
+			for s in [-1.0, 1.0]:
+				wall_pts.append(p + side * s * (h[2] + 0.9))
+	var wx: Array = []
+	var wc: Array = []
+	var wall := Color(z["wall"])
+	for p in wall_pts:
+		if _in_walk(p, 0.4):
+			continue
+		var hgt := randf_range(2.2, 3.6)
+		wx.append(Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)).scaled(Vector3(randf_range(1.4, 1.9), hgt, randf_range(1.2, 1.7))), Vector3(p.x, hgt / 2.0, p.y)))
+		wc.append(wall.lerp(wall.darkened(0.35), randf()))
+	_multi(_box(Vector3.ONE), Color.WHITE, wx, wc, true, true)
+	# meşaleler
+	var torch_i := 0
+	for rm in rooms:
+		var c: Vector2 = rm[0]
+		for k in (4 if rm[1] > 12.0 else 2):
+			var a := k * TAU / (4 if rm[1] > 12.0 else 2) + 0.7 + torch_i
+			var tp: Vector2 = c + Vector2(sin(a), cos(a)) * (float(rm[1]) - 0.6)
+			_torch(Vector3(tp.x, 0, tp.y))
+		torch_i += 1
+	# süs: yerdeki lekeler / ağlar
+	var deco := Color(z["deco"])
+	for rm in rooms:
+		for k in 5:
+			var a := randf() * TAU
+			var pp: Vector2 = rm[0] + Vector2(sin(a), cos(a)) * randf_range(2.0, rm[1] - 2.0)
+			var dd := _inst(_disc(randf_range(0.5, 1.2)), Color(deco, 0.35), Vector3(pp.x, 0.035, pp.y))
+			dd.material_override = _glow_mat(Color(deco, 0.3))
+	# giriş odasında dışarı çıkış dairesi
+	_gate(Vector3(-4.5, 0, 2.5), 0.0, str(z["parent"]), "pad")
+	# yaratıklar
+	var mobs: Array = z["mobs"]
+	var lv: Array = z["lv"]
+	for ri in [1, 2]:
+		var c: Vector2 = rooms[ri][0]
+		for k in (6 if ri == 1 else 7):
+			var a := randf() * TAU
+			var pp := c + Vector2(sin(a), cos(a)) * randf_range(1.5, rooms[ri][1] - 2.0)
+			_add_dungeon_mob(mobs.pick_random(), randi_range(int(lv[0]) + ri - 1, int(lv[1]) - 2 + ri), Vector3(pp.x, 0, pp.y), k == 0 and ri == 2)
+	for h in halls:
+		var mid: Vector2 = (h[0] + h[1]) / 2.0
+		_add_dungeon_mob(mobs.pick_random(), int(lv[0]), Vector3(mid.x, 0, mid.y), false)
+	var bc: Vector2 = rooms[3][0]
+	var bl := OmniLight3D.new()
+	bl.light_color = Color(z["deco"]).lerp(Color.WHITE, 0.5)
+	bl.light_energy = 1.6
+	bl.omni_range = 20.0
+	bl.position = Vector3(bc.x, 7.0, bc.y)
+	world.add_child(bl)
+	boss = _add_dungeon_mob(str(z["boss"]), int(z["boss_lv"]), Vector3(bc.x, 0, bc.y - 3.0), false)
+
+
+func _add_dungeon_mob(kind: String, lv: int, pos: Vector3, elite: bool) -> Monster:
+	var m := Monster.new()
+	m.setup(kind, lv, elite)
+	m.no_respawn = true
+	m.home = resolve(pos, m.radius)
+	m.position = m.home
+	m.target = m.home
+	m.rotation.y = PI
+	world.add_child(m)
+	monsters.append(m)
+	return m
+
+
+## Boss'un çağırdığı yardımcı yaratık.
+func summon(kind: String, lv: int, pos: Vector3) -> void:
+	var m := _add_dungeon_mob(kind, lv, pos, false)
+	m.state = "chase"
+	_burst(m.position + Vector3(0, 0.5, 0), Color("#b98bff"), 14)
+
+
+func _torch(pos: Vector3) -> void:
+	var post := CylinderMesh.new()
+	post.top_radius = 0.08
+	post.bottom_radius = 0.1
+	post.height = 1.8
+	_inst(post, Color("#4a3222"), pos + Vector3(0, 0.9, 0))
+	var f := SphereMesh.new()
+	f.radius = 0.18
+	f.height = 0.45
+	var fm := MeshInstance3D.new()
+	fm.mesh = f
+	fm.material_override = _glow_mat(Color("#ffa040"))
+	fm.position = pos + Vector3(0, 1.95, 0)
+	world.add_child(fm)
+	var light := OmniLight3D.new()
+	light.light_color = Color("#ff9a40")
+	light.light_energy = 1.8
+	light.omni_range = 9.0
+	light.position = pos + Vector3(0, 2.3, 0)
+	world.add_child(light)
+
+
+# ---------------- Boss saldırı uyarıları ----------------
+## Yerde bir uyarı dairesi açar; süre dolunca içindeysen hasar alırsın.
+func telegraph(pos: Vector3, r: float, delay: float, dmg: float, col: Color) -> void:
+	var nd := Node3D.new()
+	nd.position = Vector3(pos.x, 0.06, pos.z)
+	world.add_child(nd)
+	var outer := MeshInstance3D.new()
+	outer.mesh = _disc(1.0)
+	outer.material_override = _glow_mat(Color(col, 0.28))
+	outer.scale = Vector3(r, 1, r)
+	outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	nd.add_child(outer)
+	var inner := MeshInstance3D.new()
+	inner.mesh = _disc(1.0)
+	inner.material_override = _glow_mat(Color(col, 0.45))
+	inner.position.y = 0.01
+	inner.scale = Vector3(0.05, 1, 0.05)
+	inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	nd.add_child(inner)
+	telegraphs.append({"node": nd, "inner": inner, "pos": pos, "r": r, "t": delay, "max": delay, "dmg": dmg, "col": col})
+
+
+func _update_telegraphs(dt: float) -> void:
+	for i in range(telegraphs.size() - 1, -1, -1):
+		var t: Dictionary = telegraphs[i]
+		t["t"] -= dt
+		var k := 1.0 - float(t["t"]) / float(t["max"])
+		var inner: Node3D = t["inner"]
+		inner.scale = Vector3(t["r"] * k, 1, t["r"] * k)
+		if float(t["t"]) <= 0.0:
+			var pos: Vector3 = t["pos"]
+			_burst(pos + Vector3(0, 0.3, 0), t["col"], 20)
+			if Vector2(hero.position.x - pos.x, hero.position.z - pos.z).length() < float(t["r"]) + 0.3:
+				damage_hero(float(t["dmg"]) * randf_range(0.9, 1.1))
+			t["node"].queue_free()
+			telegraphs.remove_at(i)
 
 
 func _spawn_monsters() -> void:
@@ -702,6 +1025,7 @@ func _process(dt: float) -> void:
 	_player_update(dt)
 	_update_loot(dt)
 	_update_gates(dt)
+	_update_telegraphs(dt)
 	for m in monsters:
 		m.tick(dt, hero, self)
 	cam.position = cam.position.lerp(hero.position + CAM_OFF, minf(1.0, dt * 6.0))
@@ -855,7 +1179,7 @@ func _area_damage(center: Vector3, r: float, mult: float, stun: float) -> void:
 		var d := Vector2(m.position.x - center.x, m.position.z - center.z).length()
 		if d > r + m.radius:
 			continue
-		if stun > 0.0:
+		if stun > 0.0 and not m.is_boss:
 			m.stun_t = stun
 		_hit_monster(m, mult)
 
@@ -914,6 +1238,10 @@ func _monster_killed(m: Monster) -> void:
 	overlay.pop_text(m.position + Vector3(0, m.top_h() + 0.6, 0), "+%d EXP" % gain, Color("#7cc4ff"), false)
 	_burst(m.position + Vector3(0, 0.5, 0), GOLD if m.elite else Color("#e8f5c8"), 18)
 	_roll_drops(m)
+	if m.is_boss:
+		overlay.banner("BOSS YENİLDİ!", "%s yenildi  ·  çıkış kapısı açıldı" % m.display_name, Color("#ff9a2e"))
+		shake = 0.5
+		_gate(Vector3(m.home.x, 0, m.home.z + 6.0), 0.0, str(ZONES[zone]["parent"]), "pad")
 	hero.xp += gain
 	var up := false
 	while hero.xp >= hero.xp_need():
@@ -933,6 +1261,11 @@ func _monster_killed(m: Monster) -> void:
 
 # ---------------- Eşya düşürme ve toplama ----------------
 func _roll_drops(m: Monster) -> void:
+	if m.is_boss:
+		for i in 3:
+			var a := i * TAU / 3.0
+			_spawn_loot(resolve(m.position + Vector3(sin(a), 0, cos(a)) * 1.8, 0.3), Items.roll_boss(m.level))
+		return
 	var n := 0
 	if m.elite:
 		n = 2 if randf() < 0.5 else 1
@@ -1014,6 +1347,13 @@ func _announce_item(it: Dictionary, pos: Vector3) -> void:
 		overlay.banner("EFSANEVİ EŞYA!", it["name"], col)
 
 
+func map_center() -> Vector2:
+	return Vector2(9, -50) if is_dungeon() else Vector2.ZERO
+
+func map_extent() -> float:
+	return 68.0 if is_dungeon() else WORLD_R + 20.0
+
+
 func update_bag_btn() -> void:
 	if hero != null:
 		bag_btn.text = "Çanta %d/%d" % [hero.bag.size(), Hero.BAG_SIZE]
@@ -1070,9 +1410,12 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 
 
 func monster_hits(m: Monster) -> void:
+	damage_hero(maxf(1.0, m.atk - hero.defense() * 0.5) * randf_range(0.85, 1.15))
+
+
+func damage_hero(dmg: float) -> void:
 	if dead or dash_t > 0.0:
 		return
-	var dmg := maxf(1.0, m.atk - hero.defense() * 0.5) * randf_range(0.85, 1.15)
 	hero.hp -= dmg
 	hero.regen_wait = 4.0
 	hero.hurt_t = 0.15
@@ -1343,6 +1686,8 @@ func _continue() -> void:
 func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary, z: String) -> void:
 	if not ZONES.has(z):
 		z = "cayir"
+	if ZONES[z].get("dungeon", false):
+		z = str(ZONES[z]["parent"])
 	if z != zone:
 		_load_zone(z)
 	for k in preview:
@@ -1360,6 +1705,7 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	hero.mana = hero.max_mana()
 	hero.position = zone_spawn()
 	hero.facing = 0.0 if zone == "cayir" else PI
+	_update_hero_light()
 	menu.hide()
 	name_edit.release_focus()
 	DisplayServer.virtual_keyboard_hide()

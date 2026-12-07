@@ -46,6 +46,13 @@ static func roll(lvl: int, elite: bool) -> Dictionary:
 	return make(SLOTS.pick_random(), lvl, r)
 
 
+## Boss ödülü: en az Nadir.
+static func roll_boss(lvl: int) -> Dictionary:
+	var x := randf() * 100.0
+	var r := 2 if x < 45.0 else (3 if x < 85.0 else 4)
+	return make(SLOTS.pick_random(), lvl, r)
+
+
 static func make(slot: String, lvl: int, r: int) -> Dictionary:
 	var L := float(lvl)
 	var m: float = RARITY_MULT[r]

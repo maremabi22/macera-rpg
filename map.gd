@@ -32,8 +32,8 @@ func _draw() -> void:
 	var z: Dictionary = game.ZONES[game.zone]
 	var c := Vector2(size.x / 2.0, size.y / 2.0 + 20.0)
 	var r := minf(size.x, size.y) / 2.0 - 70.0
-	var scale: float = r / (game.WORLD_R + 20.0)
-	MapDraw.draw(self, game, c, scale, Vector2.ZERO, false)
+	var scale: float = r / game.map_extent()
+	MapDraw.draw(self, game, c, scale, game.map_center(), false)
 	_text(Vector2(40, 60), z["name"], 36, Color.WHITE)
 	_text(Vector2(40, 92), z["sub"], 20, Color(1, 1, 1, 0.7))
 	# açıklama
@@ -44,6 +44,7 @@ func _draw() -> void:
 		[Color("#ffd23f"), "Elit (büyük nokta)"],
 		[MapDraw.GATE_COL, "Geçit kapısı"],
 		[Color("#c2563f"), "Ev"],
+		[Color("#ff9a2e"), "Boss"],
 	]
 	var y := size.y - 40.0 - items.size() * 30.0
 	for it in items:

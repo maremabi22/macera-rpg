@@ -100,21 +100,23 @@ func _draw() -> void:
 	var hero: Hero = game.hero
 	# yaratık isimleri ve can barları
 	for m in game.monsters:
-		if not m.is_alive():
+		if not m.is_alive() or (m.is_boss and m == game.boss):
 			continue
 		var wp: Vector3 = m.position + Vector3(0, m.top_h() + 0.35, 0)
 		if wp.distance_to(hero.position) > 26.0 or cam.is_position_behind(wp):
 			continue
 		var sp := cam.unproject_position(wp)
 		var col := Color.WHITE
-		if m.elite:
+		if m.is_boss:
+			col = Color("#ff9a2e")
+		elif m.elite:
 			col = GOLD
 		elif m.level >= hero.level + 3:
 			col = Color("#ff6b6b")
 		_text_c(sp + Vector2(0, -12), "%s  Sv.%d" % [m.display_name, m.level], 16, col)
 		if m.stun_t > 0.0:
 			_text_c(sp + Vector2(0, -34), "Sersem", 16, GOLD)
-		if m.hp < m.max_hp:
+		if m.hp < m.max_hp and not m.is_boss:
 			_bar(sp + Vector2(-32, -4), Vector2(64, 8), m.hp / m.max_hp, Color("#e74c3c"))
 	# uçan hasar yazıları
 	for p in pops:
@@ -126,6 +128,7 @@ func _draw() -> void:
 		_text_c(cam.unproject_position(wp), p["text"], 32 if p["big"] else 24, c)
 	_hud(hero)
 	_controls()
+	_boss_bar(hero)
 	if big_t > 0.0:
 		var a := clampf(big_t, 0.0, 1.0)
 		var cy := size.y * 0.32
@@ -140,6 +143,19 @@ func _draw() -> void:
 		var a := clampf(region_t, 0.0, 1.0)
 		_text_c(Vector2(size.x / 2, size.y * 0.22), region_name, 50, Color(1, 1, 1, a))
 		_text_c(Vector2(size.x / 2, size.y * 0.22 + 38), region_sub, 24, Color(0.85, 0.95, 0.8, a))
+
+
+func _boss_bar(h: Hero) -> void:
+	var b: Monster = game.boss
+	if b == null or not is_instance_valid(b) or not b.is_alive():
+		return
+	if Vector2(b.position.x - h.position.x, b.position.z - h.position.z).length() > 24.0:
+		return
+	var w := minf(560.0, size.x - 840.0)
+	var x := (size.x - w) / 2.0
+	_text_c(Vector2(size.x / 2, 72), "%s  ·  Sv. %d" % [b.display_name, b.level], 24, Color("#ff9a2e"))
+	_bar(Vector2(x, 82), Vector2(w, 18), b.hp / b.max_hp, Color("#d8342a"))
+	_text_c(Vector2(size.x / 2, 97), "%d / %d" % [ceili(b.hp), int(b.max_hp)], 14, Color.WHITE)
 
 
 func _hud(h: Hero) -> void:

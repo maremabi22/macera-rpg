@@ -12,15 +12,29 @@ static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2
 	var to_s := func(w: Vector2) -> Vector2: return c + (w - origin) * scale
 	var center: Vector2 = to_s.call(Vector2.ZERO)
 	var wr: float = game.WORLD_R * scale
-	# zemin ve sınırdaki orman
-	ci.draw_circle(center, wr + 20.0 * scale, Color(z["patch"]).darkened(0.45))
-	ci.draw_circle(center, wr, Color(z["ground"]).darkened(0.1))
+	if game.walk.is_empty():
+		# zemin ve sınırdaki orman
+		ci.draw_circle(center, wr + 20.0 * scale, Color(z["patch"]).darkened(0.45))
+		ci.draw_circle(center, wr, Color(z["ground"]).darkened(0.1))
+	else:
+		# zindan: odalar ve koridorlar
+		var fl := Color(z["dirt"]).lightened(0.15)
+		for w in game.walk:
+			if w[0] == "c":
+				ci.draw_circle(to_s.call(w[1]), float(w[2]) * scale, fl)
+			else:
+				var a: Vector2 = to_s.call(w[1])
+				var b: Vector2 = to_s.call(w[2])
+				ci.draw_line(a, b, fl, float(w[3]) * 2.0 * scale)
+				ci.draw_circle(a, float(w[3]) * scale, fl)
+				ci.draw_circle(b, float(w[3]) * scale, fl)
 	# yollar ve meydan
 	var dirt := Color(z["dirt"]).lightened(0.1)
 	for pa in game.paths:
 		var d := Vector2(sin(pa[0]), cos(pa[0]))
 		ci.draw_line(to_s.call(d * float(pa[1])), to_s.call(d * float(pa[2])), dirt, maxf(2.0, 3.2 * scale))
-	ci.draw_circle(center, (11.0 if game.zone == "cayir" else 8.0) * scale, dirt)
+	if game.walk.is_empty():
+		ci.draw_circle(center, (11.0 if game.zone == "cayir" else 8.0) * scale, dirt)
 	# evler
 	for h in game.map_houses:
 		var hp: Vector2 = to_s.call(h)
@@ -46,6 +60,10 @@ static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2
 			continue
 		var mp: Vector2 = to_s.call(Vector2(m.position.x, m.position.z))
 		var col := Color("#f2f2f2")
+		if m.is_boss:
+			ci.draw_circle(mp, 7.0 if mini else 9.0, Color("#ff9a2e"))
+			ci.draw_arc(mp, (7.0 if mini else 9.0) + 1.5, 0, TAU, 20, Color.BLACK, 2.0, true)
+			continue
 		if m.elite:
 			col = Color("#ffd23f")
 		elif m.level >= hero.level + 3:

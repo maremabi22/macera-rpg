@@ -3,8 +3,10 @@ class_name Monster
 ## Yaratıklar: Sümük, Yabani Tavşan, Mantar Adam, Taş Kaplumbağa.
 
 const NAMES := {"sumuk": "Sümük", "tavsan": "Yabani Tavşan", "mantar": "Mantar Adam", "kaplumbaga": "Taş Kaplumbağa",
-	"kurt": "Gri Kurt", "orumcek": "Dev Örümcek", "zmantar": "Zehirli Mantar"}
-const HEIGHTS := {"sumuk": 0.9, "tavsan": 1.0, "mantar": 1.4, "kaplumbaga": 1.1, "kurt": 1.15, "orumcek": 0.95, "zmantar": 1.4}
+	"kurt": "Gri Kurt", "orumcek": "Dev Örümcek", "zmantar": "Zehirli Mantar",
+	"kral_sumuk": "Sümük Kral", "kralice": "Örümcek Kraliçe"}
+const HEIGHTS := {"sumuk": 0.9, "tavsan": 1.0, "mantar": 1.4, "kaplumbaga": 1.1, "kurt": 1.15, "orumcek": 0.95, "zmantar": 1.4,
+	"kral_sumuk": 1.05, "kralice": 1.0}
 
 var kind := "sumuk"
 var level := 1
@@ -29,6 +31,15 @@ var anim_t := 0.0
 var flash := 0.0
 var lunge := 0.0
 var stun_t := 0.0
+# boss ve zindan
+var is_boss := false
+var no_respawn := false
+var special_cd := 3.0
+var stage := 0
+var jump_t := 0.0
+var jump_from := Vector3.ZERO
+var jump_to := Vector3.ZERO
+const JUMP_TIME := 1.1
 var flashing := false
 var model: Node3D
 var mats: Array[StandardMaterial3D] = []
@@ -82,13 +93,31 @@ func setup(k: String, lv: int, el: bool) -> void:
 			speed = 2.2
 			radius = 0.5
 			aggressive = true
+		"kral_sumuk":
+			max_hp = 900.0 + L * 60.0
+			atk = 12.0 + L * 2.5
+			speed = 2.4
+			radius = 0.5
+			aggressive = true
+		"kralice":
+			max_hp = 2600.0 + L * 80.0
+			atk = 18.0 + L * 3.0
+			speed = 2.6
+			radius = 0.6
+			aggressive = true
 		_:
 			max_hp = 50.0 + L * 18.0
 			atk = 6.0 + L * 3.0
 			speed = 1.6
 			radius = 0.7
 			aggressive = true
+	if k == "kral_sumuk" or k == "kralice":
+		is_boss = true
+		no_respawn = true
+		size_k = 3.0 if k == "kral_sumuk" else 2.4
 	xp_val = int(6.0 + L * 4.0 * (1.3 if aggressive else 1.0))
+	if is_boss:
+		xp_val = 300 if k == "kral_sumuk" else 1500
 	if el:
 		max_hp *= 3.0
 		atk *= 1.5
@@ -105,10 +134,14 @@ func _build() -> void:
 	model.scale = Vector3.ONE * size_k
 	add_child(model)
 	match kind:
-		"sumuk":
+		"sumuk", "kral_sumuk":
 			var c: Color = [Color("#6fd36f"), Color("#5ab4f0"), Color("#f07ab4")][level % 3]
+			if kind == "kral_sumuk":
+				c = Color("#58c95a")
 			_sph(0.5, c, Vector3(0, 0.38, 0), Vector3(1, 0.78, 1))
 			_eyes(0.15, 0.5, 0.4, 0.09)
+			if kind == "kral_sumuk":
+				_crown(Vector3(0, 0.72, 0), 0.2)
 		"tavsan":
 			var fur := Color("#c8a27a")
 			_sph(0.32, fur, Vector3(0, 0.35, 0), Vector3(1, 0.9, 1.2))
@@ -148,8 +181,11 @@ func _build() -> void:
 					lg.height = 0.5
 					_mesh(lg, fur.darkened(0.1), Vector3(0.17 * s, 0.25, z))
 			_sph(0.08, fur, Vector3(0, 0.72, -0.62), Vector3(1, 1, 4.0))
-		"orumcek":
-			var body := Color("#2a2230")
+		"orumcek", "kralice":
+			var body := Color("#4a2a5e") if kind == "kralice" else Color("#2a2230")
+			if kind == "kralice":
+				_sph(0.48, body.lightened(0.1), Vector3(0, 0.6, -0.55), Vector3(1, 0.85, 1.1))
+				_crown(Vector3(0, 0.68, 0.35), 0.15)
 			_sph(0.4, body, Vector3(0, 0.5, -0.2), Vector3(1, 0.8, 1.2))
 			_sph(0.25, body, Vector3(0, 0.45, 0.35))
 			_sph(0.12, Color("#b03030"), Vector3(0, 0.78, -0.25))
@@ -187,6 +223,28 @@ func tick(dt: float, hero: Hero, game) -> void:
 		if respawn <= 0.0:
 			_respawn()
 		return
+	if jump_t > 0.0:
+		jump_t -= dt
+		var p := clampf(1.0 - jump_t / (JUMP_TIME if jump_from != jump_to else JUMP_TIME * 0.8), 0.0, 1.0)
+		position = jump_from.lerp(jump_to, p)
+		model.position.y = sin(p * PI) * 3.0
+		if jump_t <= 0.0:
+			model.position.y = 0.0
+			game.shake = 0.4
+		return
+	if is_boss and state == "chase" and hero.alive:
+		special_cd -= dt
+		if special_cd <= 0.0:
+			special_cd = randf_range(5.0, 7.0)
+			_boss_special(hero, game)
+			if jump_t > 0.0:
+				return
+		if stage == 0 and hp < max_hp * 0.5 or stage == 1 and hp < max_hp * 0.25:
+			stage += 1
+			var minion := "sumuk" if kind == "kral_sumuk" else "orumcek"
+			for i in 3:
+				var a := i * TAU / 3.0 + randf()
+				game.summon(minion, maxi(1, level - 3), position + Vector3(sin(a), 0, cos(a)) * (radius + 1.5))
 	if stun_t > 0.0:
 		stun_t -= dt
 		model.rotation.z = sin(anim_t * 18.0) * 0.12
@@ -198,7 +256,7 @@ func tick(dt: float, hero: Hero, game) -> void:
 	to_h.y = 0.0
 	var dh := to_h.length()
 	if state == "chase":
-		if not hero.alive or position.distance_to(home) > 20.0:
+		if not hero.alive or position.distance_to(home) > (28.0 if is_boss else 20.0):
 			state = "return"
 		elif dh > radius + 1.1:
 			moving = _move_to(hero.position, speed * 1.25, dt, game)
@@ -214,7 +272,7 @@ func tick(dt: float, hero: Hero, game) -> void:
 		if position.distance_to(home) < 1.0:
 			state = "idle"
 	else:
-		if aggressive and hero.alive and dh < 6.5:
+		if aggressive and hero.alive and dh < (13.0 if is_boss else 6.5):
 			state = "chase"
 		wait -= dt
 		if wait <= 0.0:
@@ -223,6 +281,27 @@ func tick(dt: float, hero: Hero, game) -> void:
 		if position.distance_to(target) > 0.3:
 			moving = _move_to(target, speed * 0.45, dt, game)
 	_animate(moving)
+
+
+func _boss_special(hero: Hero, game) -> void:
+	if kind == "kral_sumuk":
+		if position.distance_to(hero.position) < radius + 3.0:
+			# yakındaysa olduğu yerde zıplayıp yere çarpar
+			jump_from = position
+			jump_to = position
+			jump_t = JUMP_TIME * 0.8
+			game.telegraph(position, radius + 3.2, JUMP_TIME * 0.8, atk * 1.4, Color(1.0, 0.2, 0.15))
+			return
+		# uzaktaysa kahramanın üstüne zıplar
+		jump_from = position
+		jump_to = game.resolve(Vector3(hero.position.x, 0, hero.position.z), radius)
+		jump_t = JUMP_TIME
+		game.telegraph(jump_to, 3.8, JUMP_TIME, atk * 1.6, Color(1.0, 0.2, 0.15))
+	else:
+		# zehir havuzları
+		for i in 3:
+			var off := Vector3.ZERO if i == 0 else Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
+			game.telegraph(hero.position + off, 2.6, 1.3, atk * 1.3, Color(0.4, 1.0, 0.2))
 
 
 func _move_to(t: Vector3, spd: float, dt: float, game) -> bool:
@@ -280,7 +359,8 @@ func take_damage(d: float, from: Vector3) -> bool:
 		hp = 0.0
 		stun_t = 0.0
 		state = "dead"
-		respawn = 10.0
+		respawn = 1e9 if no_respawn else 10.0
+		jump_t = 0.0
 		return true
 	return false
 
@@ -320,6 +400,23 @@ func _mesh(mesh: Mesh, col: Color, pos: Vector3, scl := Vector3.ONE) -> MeshInst
 	mi.scale = scl
 	model.add_child(mi)
 	return mi
+
+func _crown(pos: Vector3, r: float) -> void:
+	var gold := Color("#ffc83a")
+	var ring := CylinderMesh.new()
+	ring.top_radius = r
+	ring.bottom_radius = r
+	ring.height = r * 0.5
+	_mesh(ring, gold, pos)
+	for i in 5:
+		var a := i * TAU / 5.0
+		var sp := CylinderMesh.new()
+		sp.top_radius = 0.0
+		sp.bottom_radius = r * 0.3
+		sp.height = r * 0.8
+		_mesh(sp, gold, pos + Vector3(sin(a) * r * 0.85, r * 0.6, cos(a) * r * 0.85))
+	_sph(r * 0.22, Color("#ff3b6b"), pos + Vector3(0, 0.0, r * 1.0))
+
 
 func _boxm(size: Vector3) -> BoxMesh:
 	var b := BoxMesh.new()

@@ -38,6 +38,13 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Ormanda yeni yaratıklar: Gri Kurt, Dev Örümcek, Zehirli Mantar
 - Sağ üstte mini harita; dokununca (ya da M tuşu) büyük harita açılır
 
+## Zindanlar ve boss'lar
+- Sümük Mağarası (Sv. 5–8): girişi Yeşil Çayır'da köyün doğu yolunun sonunda. Boss: Sümük Kral
+- Örümcek Yuvası (Sv. 15–18): girişi Karanlık Orman'da kuzeydoğu yolunun sonunda. Boss: Örümcek Kraliçe
+- Zindanda 4 oda var. Yaratıklar ölünce geri gelmez. Son odada boss bekler
+- Boss'lar yere kırmızı/yeşil uyarı dairesi açar; daire dolmadan dışına çık
+- Boss canı yarıya ve çeyreğe inince yardımcı yaratık çağırır
+- Boss yenilince en az Nadir 3 eşya düşer ve çıkış kapısı açılır
+
 ## Sıradaki adımlar
-3. Yeni bölgeler, zindanlar, boss'lar
-4. Altın ve dükkân, evcil hayvan, görevler
+- Altın ve dükkân, evcil hayvan, görevler
