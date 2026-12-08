@@ -4,7 +4,7 @@ class_name Quests
 ## type: "kill" (yaratık öldür), "collect" (malzeme topla), "boss" (boss yen),
 ##       "visit" (bölgeye git), "talk" (biriyle konuş)
 
-const NPC_NAMES := {"muhtar": "Muhtar", "avci": "Avcı", "tuccar": "Tüccar"}
+const NPC_NAMES := {"muhtar": "Muhtar", "avci": "Avcı", "tuccar": "Tüccar", "usta": "Kanat Ustası"}
 
 const STORY := [
 	{"title": "Hoş Geldin", "giver": "muhtar", "lvl": 1, "type": "talk", "target": "tuccar", "count": 1,

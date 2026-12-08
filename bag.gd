@@ -226,8 +226,22 @@ func refresh() -> void:
 	stats_lbl.text = "Can: [b]%d[/b]   Mana: [b]%d[/b]\nSaldırı: [b]%d[/b]   Savunma: [b]%d[/b]\nKritik: [b]%%%d[/b]   Hız: [b]%%%d[/b]\n[color=#9aa3ad]★ ana stat: saldırını artırır[/color]" % [
 		int(hero.max_hp()), int(hero.max_mana()), int(hero.atk()), int(hero.defense()),
 		roundi(hero.crit_chance() * 100.0), roundi(hero.move_speed() / 5.5 * 100.0 - 100.0)]
+	var extra := ""
+	if hero.wing > 0:
+		extra += "[color=#e0b3ff]✦ %s[/color]  " % Wings.STAGES[hero.wing]["name"]
+	var at := Wings.aura_tier(hero.level)
+	if at > 0:
+		var ac: Color = Wings.AURAS[at - 1][2]
+		extra += "[color=#%s]◉ %s[/color]" % [ac.to_html(false), Wings.AURAS[at - 1][1]]
+	if extra != "":
+		stats_lbl.text = stats_lbl.text.replace("[color=#9aa3ad]★", extra + "\n[color=#9aa3ad]★")
 	preview.gear = hero.gear
 	preview.apply_gear()
+	preview.level = hero.level
+	if preview.wing != hero.wing:
+		preview.set_wing(hero.wing)
+		if preview.wing_node != null:
+			preview.wing_node.scale *= 0.6  # önizlemede sığsın
 	game.update_bag_btn()
 
 

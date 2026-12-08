@@ -60,6 +60,13 @@ var act_t := 0.0           # bir hareket animasyonu oynuyor
 var act := ""
 var _prev := {}
 var two_hand := false
+var wing := 0              # kanat aşaması (0 = yok)
+var wing_node: Node3D
+var wing_t := 0.0
+var aura := -1             # aura kademesi
+var aura_node: Node3D
+var aura_ring: MeshInstance3D
+var aura_parts: CPUParticles3D
 var combo := 0
 
 const MODEL_SCALE := 0.95
@@ -149,7 +156,11 @@ func crit_chance() -> float:
 	return minf(0.75, 0.05 + attr("cev") * 0.006 + gear_sum("crit") / 100.0)
 
 func move_speed() -> float:
-	return 5.5 * (1.0 + gear_sum("spd") / 100.0 + attr("cev") * 0.003)
+	return 5.5 * (1.0 + gear_sum("spd") / 100.0 + attr("cev") * 0.003 + wing_bonus("spd") / 100.0)
+
+## Kanadın verdiği bonus: "spd" (yürüme hızı %) ya da "dash" (atılma %)
+func wing_bonus(k: String) -> float:
+	return float(Wings.STAGES[wing].get(k, 0)) if wing > 0 and wing < Wings.STAGES.size() else 0.0
 
 
 ## Çantadaki eşyayı giyer; o bölmede eşya varsa çantaya geri koyar.
@@ -258,6 +269,7 @@ func setup(g: String, nm: String, c := "savasci") -> void:
 	# yerdeki yuvarlak gölge
 	add_child(blob_shadow(0.45))
 	apply_gear()
+	_update_aura()
 
 
 # --- model parçası ödünç alma ---
@@ -355,6 +367,10 @@ func set_ghost(on: bool) -> void:
 	if on == ghost:
 		return
 	ghost = on
+	if wing_node != null:
+		wing_node.visible = not on
+	if aura_node != null:
+		aura_node.visible = not on and aura > 0
 	for m in mats:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if on else BaseMaterial3D.TRANSPARENCY_DISABLED
 		m.albedo_color.a = 0.28 if on else 1.0
@@ -463,6 +479,13 @@ func _process(dt: float) -> void:
 		model.rotation.y = (1.0 - spin_t / SPIN_TIME) * TAU * 2.0
 	else:
 		model.rotation.y = 0.0
+	if wing_node != null:
+		wing_t += dt * (9.0 if moving else 2.2)
+		Wings.flap(wing_node, wing_t, 0.35 if moving else 0.12)
+	if aura != Wings.aura_tier(level):
+		_update_aura()
+	if aura_ring != null and aura_ring.visible:
+		aura_ring.rotation.y += dt * 0.6
 	if wpn_light.visible:
 		wpn_light.light_energy = 0.8 + sin(Time.get_ticks_msec() * 0.006) * 0.25
 
@@ -553,3 +576,108 @@ func _apply_glow() -> void:
 		m.emission_enabled = true
 		m.emission = g[2]
 		m.emission_energy_multiplier = g[1]
+
+
+# ---------------- Kanat ve aura ----------------
+## Kanadı takar (0 = çıkar).
+func set_wing(stage: int) -> void:
+	wing = stage
+	if wing_node != null:
+		wing_node.get_parent().queue_free()
+		wing_node = null
+	if stage <= 0 or sk == null:
+		return
+	var holder := Node3D.new()   # sırtta, modelle birlikte döner
+	model.add_child(holder)
+	wing_node = Wings.build(stage)
+	wing_node.position = Vector3(0, 1.3, -0.3)
+	wing_node.rotation.x = -0.2
+	wing_node.scale = Vector3.ONE * (1.0 + stage * 0.12)
+	holder.add_child(wing_node)
+	if stage == 4:
+		var p := _sparkles(Color("#fff3a0"), 14, 0.5)
+		p.position = Vector3(0, 0.5, -0.2)
+		wing_node.add_child(p)
+
+
+const AURA_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 col : source_color;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	float a = atan(p.y, p.x);
+	float ring = smoothstep(0.07, 0.0, abs(r - 0.85));
+	float inner = smoothstep(0.035, 0.0, abs(r - 0.62)) * 0.8;
+	float runes = step(0.55, fract(a / 6.2831 * 16.0)) * smoothstep(0.05, 0.0, abs(r - 0.735));
+	float glow = (1.0 - smoothstep(0.0, 0.95, r)) * 0.35;
+	float pulse = 0.75 + 0.25 * sin(TIME * 3.0);
+	ALBEDO = col.rgb * (ring + inner + runes * 0.8 + glow) * pulse * 1.6;
+	ALPHA = 1.0;
+}
+"""
+static var _aura_shader: Shader
+
+func _update_aura() -> void:
+	aura = Wings.aura_tier(level)
+	if aura_node != null:
+		aura_node.queue_free()
+		aura_node = null
+		aura_ring = null
+	if aura <= 0:
+		return
+	var c: Color = Wings.AURAS[aura - 1][2]
+	aura_node = Node3D.new()
+	add_child(aura_node)
+	if _aura_shader == null:
+		_aura_shader = Shader.new()
+		_aura_shader.code = AURA_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = _aura_shader
+	sm.set_shader_parameter("col", c)
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(2.6, 2.6) * (1.0 + aura * 0.08)
+	aura_ring = MeshInstance3D.new()
+	aura_ring.mesh = pm
+	aura_ring.material_override = sm
+	aura_ring.position.y = 0.05
+	aura_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	aura_node.add_child(aura_ring)
+	aura_parts = _sparkles(c, 10 + aura * 6, 0.75)
+	aura_node.add_child(aura_parts)
+	aura_node.visible = not ghost
+
+
+## Yukarı süzülen ışık parçacıkları.
+func _sparkles(c: Color, amount: int, radius: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = 1.6
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_radius = radius
+	p.emission_ring_inner_radius = radius * 0.6
+	p.emission_ring_height = 0.1
+	p.emission_ring_axis = Vector3.UP
+	p.direction = Vector3.UP
+	p.spread = 10.0
+	p.gravity = Vector3(0, 0.6, 0)
+	p.initial_velocity_min = 0.4
+	p.initial_velocity_max = 0.9
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.0
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1))
+	curve.add_point(Vector2(1, 0))
+	p.scale_amount_curve = curve
+	var q := QuadMesh.new()
+	q.size = Vector2(0.09, 0.09)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = c.lightened(0.3)
+	q.material = m
+	p.mesh = q
+	return p

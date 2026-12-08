@@ -94,3 +94,16 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - **Nadirliğe göre silah şekli:** silahın nadirliği arttıkça elindeki eşya değişir (ör. Savaşçı: kılıç → kılıç+kalkan → balta+kalkan → arma kalkanı → iki elli efsanevi kılıç).
 - Kask giyince kask (Suikastçıda kapüşon), zırh giyince pelerin görünür; nadirlik rengine boyanır, efsanevi eşyalar altın renginde parlar.
 - Gerçek animasyonlar: koşma, sınıfa göre saldırı, dönme, atılma, büyü, ölüm, sevinç.
+
+## Kanatlar ve aura (v2.1)
+- **Kanat Ustası** köyde, kuyunun doğusunda durur. Kanatlar zor kazanılır: seviye şartı + uzun bir görev zinciri + pahalı ödeme.
+
+| Kanat | Seviye | Görevler | Ücret | Bonus |
+|---|---|---|---|---|
+| Tüy Kanat | 10 | 15 Büyülü Yele (kurt, %30 düşer), 3 elit | 2.500 | hız +%5, atılma +%10 |
+| Melek Kanadı | 13 | 20 Işık İpeği (örümcek, %25), 6 elit, 2× Sümük Kral | 7.000 | hız +%9, atılma +%20 |
+| Ejderha Kanadı | 16 | 3× Örümcek Kraliçe, 15 Ejder Zehri (zehirli mantar, %25), 10 elit | 15.000 | hız +%13, atılma +%30 |
+| Efsanevi Kanat | 20 | 150 yaratık (seviyene yakın), 15 elit, 5× Örümcek Kraliçe | 30.000 | hız +%18, atılma +%45 |
+
+- **Aura** seviyeyle gelir: Sv.10 mavi, Sv.15 mor, Sv.20 altın, Sv.30 kızıl. Ayağın altında dönen ışık halkası ve yükselen ışık parçacıkları.
+- Kanat ve aura çantadaki istatistik bölümünde de görünür.

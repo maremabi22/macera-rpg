@@ -37,7 +37,7 @@ var shop_btn: Button
 var stock: Array = []
 var stock_lvl := -1
 # görevler
-var qs := {"story": 0, "active": false, "prog": 0, "rep": {}, "rep_prog": 0}
+var qs := {"story": 0, "active": false, "prog": 0, "rep": {}, "rep_prog": 0, "wing": 0, "wactive": false, "wstep": 0, "wprog": 0}
 var npcs: Array = []         # {"id", "pos", "mark"}
 var talk_btn: Button
 var quest_ui: QuestUI
@@ -378,6 +378,7 @@ func _build_cayir() -> void:
 	_add_obstacle(Vector2(4, -3), 1.1)
 	_merchant(Vector3(-5.0, 0, -4.5), 0.5)
 	_npc("muhtar", Vector3(4.5, 0, -8.0), -0.5)
+	_npc("usta", Vector3(7.5, 0, 2.0), -1.9)
 	_gate(Vector3(sin(north), 0, cos(north)) * 112.0, north, "orman")
 	_gate(Vector3(sin(east), 0, cos(east)) * 58.0, east, "magara", "cave")
 	_build_nature()
@@ -634,6 +635,8 @@ func _npc(id: String, pos: Vector3, rot: float) -> void:
 	g.rotation.y = rot
 	world.add_child(g)
 	var robe := Color("#3b5ba8") if id == "muhtar" else Color("#4f6b35")
+	if id == "usta":
+		robe = Color("#e9e4f5")
 	var legs := CylinderMesh.new()
 	legs.top_radius = 0.26
 	legs.bottom_radius = 0.36
@@ -669,6 +672,17 @@ func _npc(id: String, pos: Vector3, rot: float) -> void:
 		cane.bottom_radius = 0.04
 		cane.height = 1.5
 		_inst(cane, Color("#6b4423"), Vector3(0.5, 0.75, 0.15), g)
+	elif id == "usta":
+		# Kanat Ustası: gümüş saç, sırtında melek kanadı
+		var hair := SphereMesh.new()
+		hair.radius = 0.26
+		hair.height = 0.4
+		_inst(hair, Color("#d8dde6"), Vector3(0, 1.97, -0.04), g)
+		var w := Wings.build(2)
+		w.position = Vector3(0, 1.45, -0.2)
+		w.scale = Vector3.ONE * 0.85
+		g.add_child(w)
+		Wings.flap(w, 0.0, 0.0)
 	else:
 		# kapüşon ve sırtta yay
 		var hood := SphereMesh.new()
@@ -715,6 +729,8 @@ func story_quest() -> Dictionary:
 
 ## NPC'nin üstündeki işaret: sarı "!" yeni görev, gri "?" görev sürüyor.
 func npc_mark(id: String) -> String:
+	if id == "usta":
+		return wing_mark()
 	var st := story_quest()
 	if st.is_empty():
 		return ""
@@ -744,6 +760,9 @@ func open_talk() -> void:
 	_freeze_input()
 	bag_btn.hide()
 	talk_btn.hide()
+	if id == "usta":
+		_show_wing_talk()
+		return
 	# "biriyle konuş" görevi
 	var st := story_quest()
 	if qs["active"] and st["type"] == "talk" and st["target"] == id:
@@ -813,6 +832,8 @@ func _drop_hunt(id: String) -> void:
 
 ## Bir olay görevleri ilerletir: kill (yaratık), visit (bölge), talk (kişi).
 func quest_event(kind: String, m: Monster = null, target := "") -> void:
+	if kind == "kill" and m != null:
+		_wing_event(m)
 	var st := story_quest()
 	if qs["active"] and not st.is_empty():
 		var t: String = st["type"]
@@ -888,6 +909,9 @@ func quest_lines() -> Array:
 		out.append(["★ Yeni görev: %s" % Quests.NPC_NAMES[st["giver"]], Color(1, 0.82, 0.25, 0.8)])
 	if not qs["rep"].is_empty():
 		out.append(["⟳ " + Quests.goal_text(qs["rep"], int(qs["rep_prog"])), Color("#7cc4ff")])
+	var ws := wing_step()
+	if not ws.is_empty():
+		out.append(["✦ " + Wings.step_text(ws, int(qs["wprog"])), Color("#e0b3ff")])
 	return out
 
 
@@ -1832,7 +1856,7 @@ func _area_damage(center: Vector3, r: float, mult: float, stun: float) -> void:
 func _dash_update(dt: float) -> void:
 	dash_t -= dt
 	hero.moving = false
-	hero.position = resolve(hero.position + dash_dir * 28.0 * dt, 0.45)
+	hero.position = resolve(hero.position + dash_dir * 28.0 * (1.0 + hero.wing_bonus("dash") / 100.0) * dt, 0.45)
 	_burst(hero.position + Vector3(0, 0.6, 0), Color("#cfe8ff"), 3)
 	for m in monsters:
 		if not m.is_alive() or dash_hit.has(m):
@@ -2115,6 +2139,8 @@ func open_bag() -> void:
 	atk_touch = -1
 	hero.moving = false
 	bag_btn.hide()
+	shop_btn.hide()
+	talk_btn.hide()
 	bag_ui.open()
 
 
@@ -2559,7 +2585,7 @@ func _start_new() -> void:
 	if nm == "":
 		nm = "Kahraman"
 	Items.weapon_cls = sel_class
-	qs = {"story": 0, "active": false, "prog": 0, "rep": {}, "rep_prog": 0}
+	qs = {"story": 0, "active": false, "prog": 0, "rep": {}, "rep_prog": 0, "wing": 0, "wactive": false, "wstep": 0, "wprog": 0}
 	_begin(sel_gender, nm, 1, 0, [], {"silah": Items.make("silah", 1, 0)}, "cayir", {})
 
 
@@ -2574,6 +2600,7 @@ func _continue() -> void:
 	var sq: Dictionary = saved.get("quests", {})
 	for k in sq:
 		qs[k] = sq[k]
+	hero.set_wing(int(qs["wing"]))
 	hero.pets = saved.get("pets", {}).duplicate(true)
 	hero.pet = str(saved.get("pet", ""))
 	spawn_pet()
@@ -2667,3 +2694,145 @@ func _save() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_save()
+
+
+
+# ---------------- Kanat görevleri (Kanat Ustası) ----------------
+## Şu an yapılan kanat görevi adımı (yoksa boş).
+func wing_step() -> Dictionary:
+	if not qs["wactive"]:
+		return {}
+	var q: Dictionary = Wings.QUESTS[int(qs["wing"]) + 1]
+	return q["steps"][int(qs["wstep"])]
+
+
+func wing_mark() -> String:
+	var nx := int(qs["wing"]) + 1
+	if nx >= Wings.QUESTS.size():
+		return ""
+	if qs["wactive"]:
+		var ws := wing_step()
+		return "?!" if ws["type"] == "pay" and hero != null and hero.gold >= int(ws["count"]) else "?"
+	return "!" if hero != null and hero.level >= int(Wings.QUESTS[nx]["lvl"]) else ""
+
+
+func _show_wing_talk() -> void:
+	var nx := int(qs["wing"]) + 1
+	var t := ""
+	var btns: Array = []
+	if int(qs["wing"]) > 0:
+		t += "[color=#e0b3ff]Kanadın: [b]%s[/b][/color]\n\n" % Wings.STAGES[int(qs["wing"])]["name"]
+	if nx >= Wings.QUESTS.size():
+		t += "Sende artık Efsanevi Kanat var. Yapabileceğim en güzel kanat bu, gerçek bir efsanesin!"
+	else:
+		var q: Dictionary = Wings.QUESTS[nx]
+		var stg: Dictionary = Wings.STAGES[nx]
+		var rew := "[color=#ffd23f]Ödül: %s  (yürüme hızı +%%%d, atılma +%%%d)[/color]" % [stg["name"], stg["spd"], stg["dash"]]
+		if qs["wactive"]:
+			t += "[b]%s[/b]\n" % stg["name"]
+			var steps: Array = q["steps"]
+			for i in steps.size():
+				var stp: Dictionary = steps[i]
+				if i < int(qs["wstep"]):
+					t += "[color=#7dff9a]✓ %s[/color]\n" % stp["goal"]
+				elif i == int(qs["wstep"]):
+					t += "[color=#ffffff]▶ %s[/color]\n" % Wings.step_text(stp, int(qs["wprog"]))
+				else:
+					t += "[color=#7a808c]•  %s[/color]\n" % stp["goal"]
+			t += "\n" + rew
+			var ws := wing_step()
+			if ws["type"] == "pay":
+				if hero.gold >= int(ws["count"]):
+					btns.append(["%d altın öde" % int(ws["count"]), GOLD, _wing_pay])
+				else:
+					t += "\n[color=#ff6a5a]Altının yetmiyor: %d / %d[/color]" % [hero.gold, int(ws["count"])]
+			btns.append(["Görevi bırak", Color("#8a3a3a"), _wing_drop])
+		elif hero.level >= int(q["lvl"]):
+			t += "[b]%s[/b]\n%s\n\n" % [stg["name"], q["text"]]
+			for stp in q["steps"]:
+				t += "•  %s%s\n" % [stp["goal"], "" if stp["type"] == "pay" else " (%d)" % int(stp["count"])]
+			t += "\n" + rew
+			btns.append(["Görevi kabul et", Color("#4cc26b"), _wing_accept])
+		else:
+			t += "Ben Kanat Ustasıyım. Kanatlarım seni rüzgar gibi hızlandırır, ama onları sadece gerçek kahramanlar hak eder.\n\n"
+			t += "[b]%s[/b]\n[color=#ff9a2e]Gerekli seviye: %d[/color]\n\n%s" % [stg["name"], int(q["lvl"]), rew]
+	btns.append(["Kapat", Color("#3a4152"), close_talk])
+	quest_ui.set_content(Quests.NPC_NAMES["usta"], t, btns)
+	quest_ui.show()
+
+
+func _wing_accept() -> void:
+	qs["wactive"] = true
+	qs["wstep"] = 0
+	qs["wprog"] = 0
+	overlay.notify("Kanat görevi: %s" % Wings.STAGES[int(qs["wing"]) + 1]["name"], Color("#e0b3ff"))
+	close_talk()
+	_update_npc_marks()
+
+
+func _wing_drop() -> void:
+	qs["wactive"] = false
+	qs["wstep"] = 0
+	qs["wprog"] = 0
+	_update_npc_marks()
+	_show_wing_talk()
+
+
+func _wing_pay() -> void:
+	var ws := wing_step()
+	if ws.is_empty() or ws["type"] != "pay" or hero.gold < int(ws["count"]):
+		return
+	hero.gold -= int(ws["count"])
+	_wing_advance()
+	if qs["wactive"]:
+		_show_wing_talk()
+
+
+## Bir sonraki adıma geçer; son adımsa kanadı verir.
+func _wing_advance() -> void:
+	var q: Dictionary = Wings.QUESTS[int(qs["wing"]) + 1]
+	qs["wstep"] = int(qs["wstep"]) + 1
+	qs["wprog"] = 0
+	if int(qs["wstep"]) >= q["steps"].size():
+		qs["wing"] = int(qs["wing"]) + 1
+		qs["wactive"] = false
+		qs["wstep"] = 0
+		var stg: Dictionary = Wings.STAGES[int(qs["wing"])]
+		hero.set_wing(int(qs["wing"]))
+		overlay.banner("YENİ KANAT!", "%s  ·  yürüme hızı +%%%d, atılma +%%%d" % [stg["name"], stg["spd"], stg["dash"]], Color("#e0b3ff"))
+		_burst(hero.position + Vector3(0, 1.4, 0), stg["col"], 60)
+		shake = 0.3
+		if quest_ui.visible:
+			_show_wing_talk()
+	else:
+		overlay.notify("Sıradaki: " + Wings.step_text(wing_step(), 0), Color("#e0b3ff"))
+	_update_npc_marks()
+	_save()
+
+
+func _wing_event(m: Monster) -> void:
+	var ws := wing_step()
+	if ws.is_empty():
+		return
+	var ok := false
+	match str(ws["type"]):
+		"kill":
+			if ws["target"] == "any":
+				ok = m.level >= hero.level - 6
+			elif ws["target"] == "elite":
+				ok = m.elite
+			else:
+				ok = ws["target"] == m.kind
+		"boss":
+			ok = m.is_boss and ws["target"] == m.kind
+		"collect":
+			if ws["target"] == m.kind and randf() < float(ws.get("chance", 0.3)):
+				ok = true
+				overlay.pop_text(m.position + Vector3(0, m.top_h() + 2.1, 0), "+1 %s" % ws["item"], Color("#e0b3ff"), false)
+	if not ok:
+		return
+	qs["wprog"] = int(qs["wprog"]) + 1
+	if int(qs["wprog"]) >= int(ws["count"]):
+		_wing_advance()
+	elif ws["type"] != "kill" or ws["target"] != "any" or int(qs["wprog"]) % 10 == 0:
+		overlay.notify(Wings.step_text(ws, int(qs["wprog"])), Color("#e0b3ff"))
