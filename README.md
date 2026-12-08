@@ -157,3 +157,12 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - GM komutlarında yeni adlar da çalışır: `/cagir iskelet`, `/cagir titan`, `/cagir kemik`, `/tp magma_magarasi` …
 - **GM kanatları** artık altın: üzerinden kayan ışık şeridi, yanıp sönen yıldızlar ve kanatlardan dökülen altın kıvılcımlar.
 - İskelet modelleri: KayKit Character Pack: Skeletons (CC0, `models/skeletons/`).
+
+## Sinematik grafik havası (v3.3)
+- "io oyunu" görünümünden daha ciddi bir RPG havasına geçildi (modeller aynı, ışık ve renk değişti):
+  - Film tonu (ACES), biraz daha kontrast, daha az şeker renk.
+  - Alçak ve sıcak güneş: uzun gölgeler, altın saat ışığı. Ormanda soğuk mavi ay ışığı.
+  - Daha derin sis: uzaklar puslu, ormanda koyu ve gizemli.
+  - Parlayan şeyler (lav, rün, büyü, GM kanadı) çevresine hafif ışık saçar. Ayarlar'da grafik "Düşük" seçilirse bu parlama kapanır (telefon daha az yorulur).
+  - Ekran kenarları hafifçe kararır (sinematik çerçeve).
+  - Magma Mağarası'ndaki ışıklar lav turuncusu.

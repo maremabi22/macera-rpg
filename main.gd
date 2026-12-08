@@ -92,6 +92,19 @@ func _ready() -> void:
 	add_child(cam)
 	cam.position = Vector3(1.6, 1.9, 7.4)
 	cam.look_at(Vector3(1.6, 1.0, 2.0))
+	# kenarları hafifçe karartan sinematik çerçeve (arayüzün altında kalır)
+	var vl := CanvasLayer.new()
+	vl.layer = 0
+	add_child(vl)
+	var vig := ColorRect.new()
+	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vs := Shader.new()
+	vs.code = "shader_type canvas_item;\nvoid fragment() { vec2 p = UV - 0.5; float v = smoothstep(0.35, 0.85, length(p * vec2(1.25, 1.0))); COLOR = vec4(0.02, 0.01, 0.03, v * 0.55); }"
+	var vm := ShaderMaterial.new()
+	vm.shader = vs
+	vig.material = vm
+	vl.add_child(vig)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	overlay = Overlay.new()
@@ -236,24 +249,24 @@ func skills() -> Array:
 const ZONES := {
 	"cayir": {
 		"name": "Yeşil Çayır", "sub": "Seviye 1–10 bölgesi", "min_lvl": 1,
-		"ground": "#4f9535", "patch": "#2d6b23", "dirt": "#a37c4a", "plaza": "#8c8070", "speck": "#fff3a0", "fog": 0.0016,
-		"ambient": "#8fa6c8", "sun": 0.85, "sky_top": "#4f9be0", "sky_hor": "#cfe8f5",
+		"ground": "#4c8434", "patch": "#2a5a22", "dirt": "#9a7448", "plaza": "#7a6f62", "speck": "#f2e6a0", "fog": 0.0035, "fog_col": "#c9bfa8",
+		"ambient": "#7083a6", "sun": 1.0, "sun_col": "#ffdcb0", "sky_top": "#3f78b8", "sky_hor": "#e6d4b4",
 	},
 	"orman": {
 		"name": "Karanlık Orman", "sub": "Seviye 10–20 bölgesi", "min_lvl": 10,
-		"ground": "#33603a", "patch": "#1c3a23", "dirt": "#5e4a33", "speck": "#7dffd0", "fog": 0.0035, "fog_col": "#3d5260",
-		"ambient": "#5f6f96", "sun": 0.5, "sky_top": "#1f3552", "sky_hor": "#6f8794",
+		"ground": "#2c5233", "patch": "#17321e", "dirt": "#54422e", "speck": "#7dffd0", "fog": 0.011, "fog_col": "#34444f",
+		"ambient": "#4f5c80", "sun": 0.6, "sun_col": "#c8d8ff", "sky_top": "#16283f", "sky_hor": "#5a6e7a",
 	},
 	"ada": {
 		"name": "Senin Adan", "sub": "Huzurlu ada  ·  Ev kur, ürün yetiştir", "min_lvl": 1, "island": true,
-		"ground": "#58a03a", "patch": "#2d6b23", "dirt": "#a37c4a", "plaza": "#8c8070", "speck": "#fff3a0", "fog": 0.0012,
-		"ambient": "#8fa6c8", "sun": 0.9, "sky_top": "#4f9be0", "sky_hor": "#d6eef8",
+		"ground": "#54923a", "patch": "#2a5a22", "dirt": "#9a7448", "plaza": "#857a6c", "speck": "#f2e6a0", "fog": 0.004, "fog_col": "#d2c6ae",
+		"ambient": "#7a8eb0", "sun": 0.95, "sun_col": "#ffe4c0", "sky_top": "#4482c4", "sky_hor": "#ecdcc0",
 	},
 	"magara": {
 		"name": "Magma Mağarası", "sub": "Zindan  ·  Seviye 5–8", "min_lvl": 5, "dungeon": true, "parent": "cayir",
 		"ground": "#1a191f", "patch": "#0e0d12", "dirt": "#6a6672", "wall": "#4b4854", "fog": 0.012,
 		"ambient": "#4a4560", "sun": 0.12, "sky_top": "#050508", "sky_hor": "#0c0c12",
-		"mobs": ["sumuk", "sumuk", "mantar"], "lv": [5, 7], "boss": "kral_sumuk", "boss_lv": 8, "deco": "#5fd35f",
+		"mobs": ["sumuk", "sumuk", "mantar"], "lv": [5, 7], "boss": "kral_sumuk", "boss_lv": 8, "deco": "#ff7a2e",
 	},
 	"yuva": {
 		"name": "Kemik Yuvası", "sub": "Zindan  ·  Seviye 15–18", "min_lvl": 15, "dungeon": true, "parent": "orman",
@@ -302,12 +315,27 @@ func _build_env() -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.5
+	# sinematik görünüm: film tonu, biraz daha kontrast, daha az şeker renk
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 6.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 0.95
+	env.adjustment_brightness = 1.0
+	# parlayan şeyler (lav, rün, büyü) çevresine hafif ışık saçar
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 0.9
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -35, 0)
+	sun.rotation_degrees = Vector3(-34, -35, 0)   # alçak güneş: uzun gölgeler
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 45.0
 	add_child(sun)
@@ -320,6 +348,7 @@ func _apply_env(z: Dictionary) -> void:
 	sky_mat.ground_horizon_color = Color(z["sky_hor"])
 	env.ambient_light_color = Color(z["ambient"])
 	sun.light_energy = z["sun"]
+	sun.light_color = Color(z.get("sun_col", "#ffffff"))
 	# uzaklar hafif sisli: dağlar derinlik kazanır
 	env.fog_enabled = float(z.get("fog", 0.0)) > 0.0
 	env.fog_density = float(z.get("fog", 0.0))
@@ -1999,6 +2028,7 @@ func apply_settings() -> void:
 	CAM_OFF = Vector3(0, sin(a) * d, cos(a) * d)
 	var high := Ses.quality == 1
 	sun.shadow_enabled = high
+	env.glow_enabled = high
 	sun.directional_shadow_max_distance = 45.0 * float(Ses.CAM_DISTS[Ses.cam_dist])
 	for gn in grass_nodes:
 		(gn as Node3D).visible = high
