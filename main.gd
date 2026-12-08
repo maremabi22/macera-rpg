@@ -1344,7 +1344,7 @@ func _rocks(n: int, tint: Color) -> void:
 	for i in n:
 		var a := randf() * TAU
 		var p := Vector2(sin(a), cos(a)) * randf_range(14, 115)
-		if _near_path(p, 3.0) or _in_camp(p, 0.75):
+		if _near_path(p, 3.0) or _in_camp(p, 0.4):
 			continue
 		var s := randf_range(4.5, 9.0) if randf() < 0.85 else randf_range(10.0, 14.0)
 		xf[ROCKS.pick_random()].append(Decor.xform(Vector3(p.x, -0.05, p.y), randf() * TAU, s, randf_range(1.0, 1.6)))
@@ -1443,7 +1443,7 @@ func _plant_trees(types: Array, n: int, rmin: float, tint: Color, dead_tint: Col
 	while placed < n:
 		var a := randf() * TAU
 		var p := Vector2(sin(a), cos(a)) * randf_range(rmin, 117)
-		if _near_path(p, 3.5) or _in_camp(p, 0.8):
+		if _near_path(p, 3.5) or _in_camp(p, 0.45):
 			continue
 		var roll := randf()
 		for t in types:
@@ -1839,7 +1839,7 @@ const CAMPS_ORMAN := [
 	[124.0, 17, 18, ["zmantar", "kurt"], 7, "Zehirli Mantarlık"],
 	[150.0, 19, 20, ["orumcek", "zmantar", "kurt"], 8, "Karanlık Koru"],
 ]
-const CAMP_R := 9.0
+const CAMP_R := 18.0
 
 
 ## Avlanma alanlarının yerini seçer (yollardan, kapılardan ve diğer alanlardan uzak).
@@ -1853,9 +1853,9 @@ func _plan_camps(specs: Array, avoid: Array) -> void:
 		var best_err := 1e9
 		for t in 600:
 			var a := rng.randf() * TAU
-			var p := Vector2(sin(a), cos(a)) * rng.randf_range(20.0, 104.0)
+			var p := Vector2(sin(a), cos(a)) * rng.randf_range(20.0, 116.0 - CAMP_R)
 			var err := absf(p.distance_to(ref) - float(sp[0]))
-			if err > 8.0 or err >= best_err or not _camp_ok(p, avoid):
+			if err > 16.0 or err >= best_err or not _camp_ok(p, avoid):
 				continue
 			best = p
 			best_err = err
@@ -1866,26 +1866,24 @@ func _plan_camps(specs: Array, avoid: Array) -> void:
 
 func _camp_ok(p: Vector2, avoid: Array) -> bool:
 	var R := CAMP_R
-	if p.length() < clear_r + R + 2.0:
+	if p.length() < clear_r + R * 0.6 + 2.0:
 		return false
 	for pa in paths:
 		var d := Vector2(sin(pa[0]), cos(pa[0]))
 		var along := p.dot(d)
-		if along > float(pa[1]) - R and along < float(pa[2]) + R and absf(p.cross(d)) < R + 2.5:
+		if along > float(pa[1]) - R and along < float(pa[2]) + R and absf(p.cross(d)) < R * 0.75 + 2.5:
 			return false
 	for av in avoid:
 		if p.distance_to(av[0]) < float(av[1]) + R:
 			return false
 	for cp in camps:
-		if p.distance_to(cp["c"]) < R * 2.0 + 6.0:
+		if p.distance_to(cp["c"]) < R * 2.0 + 2.0:
 			return false
 	return true
 
 
 func _camp_circles() -> Array:
 	var out: Array = []
-	for cp in camps:
-		out.append([cp["c"], 3.0])
 	return out
 
 
@@ -1896,20 +1894,12 @@ func _in_camp(p: Vector2, k: float) -> bool:
 	return false
 
 
-## Alan sınırı (yerde soluk kırmızı halka) ve tabela.
+## Alanın tabelası (sınır yerde görünmez; alan sadece haritada çizilir).
 func _camp_marker(cp: Dictionary) -> void:
-	var c: Vector2 = cp["c"]
-	var tm := TorusMesh.new()
-	tm.inner_radius = float(cp["r"]) - 0.18
-	tm.outer_radius = float(cp["r"])
-	tm.rings = 64
-	var ring := MeshInstance3D.new()
-	ring.mesh = tm
-	ring.material_override = _glow_mat(Color(0.85, 0.2, 0.15, 0.35))
-	ring.scale = Vector3(1, 0.05, 1)
-	ring.position = Vector3(c.x, 0.04, c.y)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(ring)
+	_camp_label(cp, cp["c"])
+
+
+func _camp_label(cp: Dictionary, c: Vector2) -> void:
 	var lb := Label3D.new()
 	lb.text = "%s\nSv.%d-%d" % [cp["name"], cp["lv"][0], cp["lv"][1]]
 	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED

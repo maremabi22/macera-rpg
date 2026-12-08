@@ -55,8 +55,8 @@ static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2
 	for cp in game.camps:
 		var cs: Vector2 = to_s.call(cp["c"])
 		var cr2 := float(cp["r"]) * scale
-		ci.draw_circle(cs, cr2, Color(0.85, 0.2, 0.15, 0.22))
-		ci.draw_arc(cs, cr2, 0, TAU, 32, Color(0.9, 0.25, 0.2, 0.8), 1.5)
+		ci.draw_circle(cs, cr2, Color(0.85, 0.2, 0.15, 0.10))
+		ci.draw_arc(cs, cr2, 0, TAU, 40, Color(0.9, 0.25, 0.2, 0.35), 1.0)
 		if not mini:
 			_label(ci, cs, "%s Sv.%d-%d" % [cp["name"], cp["lv"][0], cp["lv"][1]], 14, Color("#ffd9a0"))
 	# evler
