@@ -171,7 +171,7 @@ func _fill_buy() -> void:
 		txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.get_child(0).add_sibling(txt)
 		_buy_btn(row, int(info["price"]), _buy_potion.bind(p))
-	var sep := _lbl("Eşyalar  ·  seviye atladıkça yenilenir", 18, Color(1, 1, 1, 0.6))
+	var sep := _lbl("Eşyalar (Sv. 1-10)  ·  güçlü eşyalar canavarlardan ve Pazar'dan çıkar", 18, Color(1, 1, 1, 0.6))
 	sep.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	buy_list.add_child(sep)
 	var stock: Array = game.shop_stock()

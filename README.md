@@ -184,3 +184,9 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Skill efektleri: parlayan kıvılcımlar, şok dalgaları, ışık sütunları, buz dikenleri, yer çatlakları, duman (fx.gd).
 - Skill'ler canavara değince vuruş efekti; meteor çarpınca nova.
 - Canavar EXP'si %35 azaltıldı (seviye atlamak daha yavaş).
+
+## v3.6 – Pazar, tüccar ve tezgâhlar
+- Tüccar artık sadece Sv. 1-10 eşya satar (Sıradan / Sağlam / bazen Nadir). Güçlü eşyalar canavarlardan ve Pazar'dan.
+- Pazar: oyuncular arası alım-satım (market_ui.gd). Satın al / Sat / İlanlarım; en fazla 10 ilan; satılan eşyanın altını Pazar açılınca gelir.
+- Sunucu kurulumu: Supabase → SQL Editor'de `supabase_pazar.sql` dosyasını bir kez çalıştır.
+- Kale içindeki evler kaldırıldı; Muhtar'a görev masası ve ilan panosu, Kanat Ustası'na kanat tezgâhı, yeni mavi tenteli Pazar tezgâhı.

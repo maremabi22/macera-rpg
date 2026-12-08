@@ -60,10 +60,10 @@ static func sell_price(it: Dictionary) -> int:
 static func buy_price(it: Dictionary) -> int:
 	return sell_price(it) * 4
 
-## Dükkân için eşya: çoğu Sıradan/Sağlam, bazen Nadir, nadiren Destansı.
+## Dükkân için eşya: çoğu Sıradan/Sağlam, bazen Nadir. Seviye her zaman düşük (1-10).
 static func roll_shop(lvl: int) -> Dictionary:
 	var x := randf() * 100.0
-	var r := 0 if x < 30.0 else (1 if x < 70.0 else (2 if x < 92.0 else 3))
+	var r := 0 if x < 50.0 else (1 if x < 85.0 else 2)   # Sıradan, Sağlam, bazen Nadir
 	return make(SLOTS.pick_random(), lvl, r)
 
 

@@ -347,3 +347,85 @@ func players():
 	for row in r["data"]:
 		out.append([str(row.get("username", "")), str(row.get("updated_at", "")).left(16).replace("T", " ")])
 	return out
+
+
+# ---------------- Pazar (oyuncular arası alım-satım) ----------------
+## Sunucudan gelen eşyayı temizler: sadece bilinen alanlar, sayılar tam sayı. Bozuksa {}.
+static func clean_item(d) -> Dictionary:
+	if not (d is Dictionary) or not Items.SLOTS.has(str(d.get("slot", ""))) or not (d.get("stats") is Dictionary):
+		return {}
+	var st := {}
+	for k in d["stats"]:
+		if Items.STAT_ORDER.has(str(k)):
+			st[str(k)] = clampi(int(d["stats"][k]), 0, 999999)
+	return {"slot": str(d["slot"]), "name": str(d.get("name", "")).left(40), "rarity": clampi(int(d.get("rarity", 0)), 0, 4),
+		"lvl": clampi(int(d.get("lvl", 1)), 1, 100), "stats": st}
+
+
+func _market_err(r: Dictionary) -> String:
+	if r["code"] == 0:
+		return "İnternete bağlanılamadı."
+	var m := str(r["data"].get("message", "")) if r["data"] is Dictionary else ""
+	var c := str(r["data"].get("code", "")) if r["data"] is Dictionary else ""
+	if r["code"] == 404 or c == "42P01" or c == "PGRST202":
+		return "Pazar sunucuda kurulu değil: supabase_pazar.sql çalıştırılmalı."
+	if m.contains("ilan siniri"):
+		return "En fazla 10 ilan verebilirsin."
+	if m.contains("banli"):
+		return "Hesabın yasaklı."
+	return "Sunucu hatası (%d)." % int(r["code"])
+
+
+## Açık ilanlar: [{id, seller, item, price}] ya da hata yazısı.
+func market_open():
+	var r := await _request("/rest/v1/market?select=id,seller,item,price&status=eq.open&order=created_at.desc&limit=60", HTTPClient.METHOD_GET, null, true)
+	if not _ok(r) or not (r["data"] is Array):
+		return _market_err(r)
+	var out := []
+	for row in r["data"]:
+		var it := clean_item(row.get("item"))
+		if not it.is_empty():
+			out.append({"id": int(row["id"]), "seller": str(row.get("seller", "")), "item": it, "price": int(row.get("price", 0))})
+	return out
+
+
+## Benim ilanlarım (açık ve satılmış): [{id, item, price, status, buyer}] ya da hata yazısı.
+func market_mine():
+	var r := await _request("/rest/v1/market?select=id,item,price,status,buyer&seller_id=eq.%s&status=in.(open,sold)&order=created_at.desc&limit=30" % user_id, HTTPClient.METHOD_GET, null, true)
+	if not _ok(r) or not (r["data"] is Array):
+		return _market_err(r)
+	var out := []
+	for row in r["data"]:
+		out.append({"id": int(row["id"]), "item": clean_item(row.get("item")), "price": int(row.get("price", 0)),
+			"status": str(row.get("status", "")), "buyer": str(row.get("buyer", "")) if row.get("buyer") != null else ""})
+	return out
+
+
+## İlan ver. Döner: [başarılı mı, mesaj]
+func market_list(it: Dictionary, price: int) -> Array:
+	var r := await _request("/rest/v1/rpc/market_list", HTTPClient.METHOD_POST, {"p_item": clean_item(it), "p_price": price}, true)
+	return [true, "Pazara kondu."] if _ok(r) else [false, _market_err(r)]
+
+
+## Satın al. Döner: eşya (Dictionary) ya da hata yazısı. Başkası önce aldıysa "satıldı" yazısı.
+func market_buy(id: int):
+	var r := await _request("/rest/v1/rpc/market_buy", HTTPClient.METHOD_POST, {"p_id": id}, true)
+	if not _ok(r):
+		return _market_err(r)
+	var it := clean_item(r["data"])
+	return it if not it.is_empty() else "Bu eşya az önce satıldı ya da geri çekildi."
+
+
+## İlanı geri çek. Döner: eşya ya da hata yazısı.
+func market_cancel(id: int):
+	var r := await _request("/rest/v1/rpc/market_cancel", HTTPClient.METHOD_POST, {"p_id": id}, true)
+	if not _ok(r):
+		return _market_err(r)
+	var it := clean_item(r["data"])
+	return it if not it.is_empty() else "Bu ilan zaten satıldı."
+
+
+## Satılan eşyaların altını. Döner: altın (hata olursa 0).
+func market_claim() -> int:
+	var r := await _request("/rest/v1/rpc/market_claim", HTTPClient.METHOD_POST, {}, true)
+	return int(r["data"]) if _ok(r) and (r["data"] is float or r["data"] is int) else 0
