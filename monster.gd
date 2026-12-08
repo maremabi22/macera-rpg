@@ -175,6 +175,7 @@ func _build() -> void:
 
 
 func tick(dt: float, hero: Hero, game) -> void:
+	position.y = game.gh(position)   # tepelerde zemine basar
 	anim_t += dt
 	flash = maxf(0.0, flash - dt)
 	lunge = maxf(0.0, lunge - dt)
@@ -317,7 +318,12 @@ func _animate(moving: bool) -> void:
 		"sumuk":
 			y = absf(sin(anim_t * (8.0 if moving else 3.0))) * (0.3 if moving else 0.08)
 		"tavsan":
-			y = absf(sin(anim_t * 10.0)) * 0.3 if moving else 0.0
+			# zıplamaz: çapraz bacaklarla tırıs yürür, gövde hafifçe iner kalkar
+			var spd := 13.0 if state == "chase" else 9.0
+			for L in legs:
+				var target_rot: float = sin(anim_t * spd + float(L[1])) * 0.65 if moving else 0.0
+				(L[0] as Node3D).rotation.x = lerpf((L[0] as Node3D).rotation.x, target_rot, 0.5)
+			y = absf(sin(anim_t * spd)) * 0.035 if moving else 0.0
 		"mantar", "zmantar":
 			model.rotation.z = sin(anim_t * 8.0) * 0.15 if moving else 0.0
 		"kurt":
@@ -566,11 +572,18 @@ func _crystal_fox() -> void:
 		inner.rotation.z = -0.3 * s
 		_gsph(0.035, ice, Vector3(0.085 * s, 0.7, 0.57), Vector3(1.2, 0.8, 0.6), 2.4)
 		for z in [-0.24, 0.24]:
+			# bacak kalçadan döner (yürüme animasyonu için)
+			var hip := Node3D.new()
+			hip.position = Vector3(0.14 * s, 0.34, z)
+			model.add_child(hip)
+			legs.append([hip, 0.0 if (s > 0) == (z > 0) else PI])
+			build_parent = hip
 			var lg := CapsuleMesh.new()
 			lg.radius = 0.055
 			lg.height = 0.36
-			_mesh(lg, dark if z < 0 else fur, Vector3(0.14 * s, 0.18, z))
-			_sph(0.06, dark, Vector3(0.14 * s, 0.03, z + 0.03), Vector3(1, 0.6, 1.3))
+			_mesh(lg, dark if z < 0 else fur, Vector3(0, -0.16, 0))
+			_sph(0.06, dark, Vector3(0, -0.31, 0.03), Vector3(1, 0.6, 1.3))
+			build_parent = null
 	# kabarık kuyruk ve ucunda kristal
 	var tail := _sph(0.17, fur, Vector3(0, 0.66, -0.52), Vector3(1, 1, 2.4))
 	tail.rotation.x = -0.75
@@ -680,6 +693,7 @@ func _shadow_wolf() -> void:
 # ---------------- İskeletler (animasyonlu KayKit modelleri) ----------------
 const SKEL_SCALE := 0.78
 var build_parent: Node3D      # parçalar geçici olarak buraya eklenir (ör. kafa kemiği)
+var legs: Array = []          # [kalça düğümü, adım evresi] (tilki yürür)
 var rig: Node3D
 var ap: AnimationPlayer
 var cur_anim := ""

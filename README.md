@@ -166,3 +166,14 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
   - Parlayan şeyler (lav, rün, büyü, GM kanadı) çevresine hafif ışık saçar. Ayarlar'da grafik "Düşük" seçilirse bu parlama kapanır (telefon daha az yorulur).
   - Ekran kenarları hafifçe kararır (sinematik çerçeve).
   - Magma Mağarası'ndaki ışıklar lav turuncusu.
+
+## Kale, kıvrımlı yollar, tepeler, masalsı ağaçlar (v3.4)
+- **Kale**: Yeşil Çayır'daki köy artık surlarla çevrili bir kale. Dört yanda kapı (yollar bu kapılardan çıkar), köşelerde kuleler, kapıların iki yanında küçük kuleler, bir köşede kale burcu. Tüccar, Muhtar, Usta ve Kanat Ustası kalenin içinde. Kayıkçı kayığının başında, kalenin dışındaki gölette bekler. Sur ve kuleler karakterin önünü kapatınca şeffaflaşır.
+- Gölet ve yel değirmeni kale dışına taşındı.
+- **Kıvrımlı yollar**: Yollar kale kapısından düz çıkar, sonra doğal biçimde kıvrılarak geçit kapılarına varır (Karanlık Orman, Magma Mağarası). Ormandaki yol ve fenerleri de kıvrımlı.
+- **Tepeler**: Çayır ve ormanda hafif tepeler var. Kale içi, gölet, değirmen, avcı kampı, mezarlık ve kapı önleri düz kalır. Karakter, yaratıklar, evcil hayvanlar, ağaçlar ve yere düşen eşyalar zemine oturur. Boss uyarı halkaları tepede de görünür.
+- **Masalsı ağaçlar** (kodla yapılan modeller, rüzgârda sallanır):
+  - Çayır: pamuk gibi yapraklı yeşil meşe, pembe çiçekli ağaç, altın yapraklı ağaç, parlayan fener meyveli ağaç, spiral çam.
+  - Orman: mor ve mavi Ruh Ağaçları (ışıltılı benekler, sarkan ışık sarmaşıkları), dev ışıklı mantar ağacı, koyu spiral çam ve kuru ağaçlar.
+- **Kristal Tilki** artık zıplamıyor, bacaklarıyla tırıs yürüyor.
+- Yeni dosyalar: `magic_trees.gd`, `magic_tree.gdshader`. Kale modelleri: KayKit Medieval Hexagon Pack (CC0).

@@ -123,7 +123,7 @@ func tick(dt: float, game) -> void:
 		position += d.normalized() * step
 		rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), minf(1.0, dt * 10.0))
 		moving = true
-	position.y = 0.0
+	position.y = game.gh(position)   # tepelerde zemine basar
 	_animate(dt)
 
 

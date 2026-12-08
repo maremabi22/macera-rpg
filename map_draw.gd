@@ -46,9 +46,21 @@ static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2
 				ci.draw_circle(b, float(w[3]) * scale, fl)
 	# yollar ve meydan
 	var dirt := Color(z["dirt"]).lightened(0.1)
-	for pa in game.paths:
-		var d := Vector2(sin(pa[0]), cos(pa[0]))
-		ci.draw_line(to_s.call(d * float(pa[1])), to_s.call(d * float(pa[2])), dirt, maxf(2.0, 3.2 * scale))
+	for pts in game.roads:
+		var sp := PackedVector2Array()
+		for q in pts:
+			sp.append(to_s.call(q))
+		ci.draw_polyline(sp, dirt, maxf(2.0, 3.2 * scale))
+	# kale surları ve kuleler
+	if game.castle_on:
+		var S: float = game.CASTLE_S
+		var cs := PackedVector2Array()
+		for i in 5:
+			var a: float = game.CASTLE_ROT + PI / 4 + i * PI / 2
+			cs.append(to_s.call(Vector2(sin(a), cos(a)) * S * sqrt(2.0)))
+		ci.draw_polyline(cs, Color("#8d8a94"), maxf(2.0, 2.4 * scale))
+		for i in 4:
+			ci.draw_circle(cs[i], maxf(3.0, 2.6 * scale), Color("#5f7fb8"))
 	if game.walk.is_empty():
 		ci.draw_circle(center, (11.0 if game.zone == "cayir" else 8.0) * scale, dirt)
 	# canavar avlanma alanları (çember yok, büyük haritada sadece adı)

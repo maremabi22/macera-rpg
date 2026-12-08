@@ -114,12 +114,12 @@ static func ground_mat(z: Dictionary, segs: Array, circles: Array, plaza_r := 0.
 	sm.set_shader_parameter("floor_style", floor_style)
 	var sv: Array = []
 	var sw: Array = []
-	for s in segs.slice(0, 10):
+	for s in segs.slice(0, 48):
 		var a: Vector2 = s[0]
 		var b: Vector2 = s[1]
 		sv.append(Vector4(a.x, a.y, b.x, b.y))
 		sw.append(float(s[2]))
-	while sv.size() < 10:
+	while sv.size() < 48:
 		sv.append(Vector4.ZERO)
 		sw.append(0.0)
 	var cv: Array = []
@@ -130,7 +130,7 @@ static func ground_mat(z: Dictionary, segs: Array, circles: Array, plaza_r := 0.
 		cv.append(Vector4.ZERO)
 	sm.set_shader_parameter("segs", PackedVector4Array(sv))
 	sm.set_shader_parameter("seg_w", PackedFloat32Array(sw))
-	sm.set_shader_parameter("seg_n", mini(segs.size(), 10))
+	sm.set_shader_parameter("seg_n", mini(segs.size(), 48))
 	sm.set_shader_parameter("circles", PackedVector4Array(cv))
 	sm.set_shader_parameter("circle_n", mini(circles.size(), 8))
 	return sm

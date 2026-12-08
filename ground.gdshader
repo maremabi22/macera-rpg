@@ -11,13 +11,31 @@ uniform float plaza_r = 0.0;
 uniform vec2 plaza_c = vec2(0.0);
 uniform int plaza_style = 0;   // 0: toprak, 1: arnavut kaldırımı
 uniform int floor_style = 0;   // 0: açık hava, 1: zindan (yollar taş karo)
-uniform vec4 segs[10];          // yol parçaları: (ax, az, bx, bz)
-uniform float seg_w[10];
+uniform vec4 segs[48];          // yol parçaları: (ax, az, bx, bz)
+uniform float seg_w[48];
 uniform int seg_n = 0;
 uniform vec4 circles[8];        // toprak açıklıklar: (x, z, yarıçap, -)
 uniform int circle_n = 0;
 
+uniform float terrain_amp = 0.0;  // tepelerin yüksekliği (0 = düz)
+uniform vec4 flats[10];           // düz kalan yerler: (x, z, yarıçap, -)
+uniform int flat_n = 0;
+
 varying vec3 wpos;
+
+// Tepeler: main.gd'deki ground_h() ile birebir aynı formül.
+float hills(vec2 p) {
+	float n = 0.55 * sin(p.x * 0.041 + 1.3) * cos(p.y * 0.047 - 0.7)
+		+ 0.3 * sin(p.x * 0.083 + p.y * 0.061 + 2.0)
+		+ 0.15 * cos(p.y * 0.12 - p.x * 0.07 + 0.5);
+	float h = max(n, -0.3) + 0.3;
+	float m = 1.0;
+	for (int i = 0; i < flat_n; i++) {
+		float d = length(p - flats[i].xy);
+		m = min(m, smoothstep(flats[i].z, flats[i].z + 12.0, d));
+	}
+	return terrain_amp * h * m;
+}
 
 float hash(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.1030));
@@ -38,6 +56,15 @@ float fbm(vec2 p) {
 }
 
 void vertex() {
+	vec3 w0 = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (terrain_amp > 0.0) {
+		float h = hills(w0.xz);
+		VERTEX.y += h;
+		float e = 0.8;
+		float hx = hills(w0.xz + vec2(e, 0.0)) - hills(w0.xz - vec2(e, 0.0));
+		float hz = hills(w0.xz + vec2(0.0, e)) - hills(w0.xz - vec2(0.0, e));
+		NORMAL = normalize(vec3(-hx, 2.0 * e, -hz));
+	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

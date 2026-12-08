@@ -381,6 +381,10 @@ func _load_zone(z: String) -> void:
 	boss = null
 	ambient = null
 	zone = z
+	castle_on = false
+	roads.clear()
+	terrain_amp = 0.0
+	flats.clear()
 	world = Node3D.new()
 	add_child(world)
 	_apply_env(ZONES[z])
@@ -396,6 +400,7 @@ func _load_zone(z: String) -> void:
 	else:
 		_build_cayir()
 		_spawn_monsters()
+	_drape(world)
 	ambient = Ambient.new()
 	world.add_child(ambient)
 	ambient.setup("cayir" if z == "ada" else z, hero.position if hero != null else zone_spawn())
@@ -458,24 +463,107 @@ func _glow_mat(col: Color) -> StandardMaterial3D:
 	return m
 
 
+var roads: Array = []        # kıvrımlı yollar: her biri nokta listesi (Vector2)
+var terrain_amp := 0.0       # tepelerin yüksekliği (metre); 0 = düz bölge
+var flats: Array = []        # düz kalan yerler: [merkez Vector2, yarıçap]
+
+## Zeminin (x, z) noktasındaki yüksekliği. ground.gdshader'daki hills() ile aynı formül.
+func ground_h(x: float, z: float) -> float:
+	if terrain_amp <= 0.0:
+		return 0.0
+	var n := 0.55 * sin(x * 0.041 + 1.3) * cos(z * 0.047 - 0.7) \
+		+ 0.3 * sin(x * 0.083 + z * 0.061 + 2.0) \
+		+ 0.15 * cos(z * 0.12 - x * 0.07 + 0.5)
+	var h := maxf(n, -0.3) + 0.3
+	var m := 1.0
+	for f in flats:
+		var d := Vector2(x, z).distance_to(f[0])
+		m = minf(m, smoothstep(float(f[1]), float(f[1]) + 12.0, d))
+	return terrain_amp * h * m
+
+func gh(p: Vector3) -> float:
+	return ground_h(p.x, p.z)
+
+
+## Bölge kurulduktan sonra: dünyadaki her şeyi zeminin yüksekliğine oturtur
+## (evler, ağaçlar, çimenler, kayalar, NPC'ler…). Hareket edenler her karede ayrıca oturtulur.
+func _drape(n: Node3D) -> void:
+	if terrain_amp <= 0.0:
+		return
+	for c in n.get_children():
+		if c.has_meta("no_drape"):
+			continue
+		if c is MultiMeshInstance3D:
+			var mm: MultiMesh = c.multimesh
+			for i in mm.instance_count:
+				var t := mm.get_instance_transform(i)
+				t.origin.y += ground_h(t.origin.x, t.origin.z)
+				mm.set_instance_transform(i, t)
+		elif c is Node3D:
+			c.position.y += ground_h(c.position.x, c.position.z)
+
+## Yolun "along" metre ilerisindeki noktası: kaleden/kamptan düz çıkar, sonra kıvrılır, kapıya düz varır.
+func road_at(pa: Array, along: float) -> Vector2:
+	var a: float = pa[0]
+	var s0: float = pa[1]
+	var e: float = float(pa[2]) + 3.0
+	var d := Vector2(sin(a), cos(a))
+	var side := Vector2(d.y, -d.x)
+	var w0 := (CASTLE_S + 3.0) if castle_on else s0 + 4.0
+	var env := smoothstep(w0, w0 + 12.0, along) * (1.0 - smoothstep(e - 22.0, e - 4.0, along))
+	var ph := a * 3.7
+	var off := (5.5 * sin((along - w0) / maxf(20.0, e - w0) * TAU * 1.0 + ph) + 1.6 * sin(along * 0.23 + ph * 2.0)) * env
+	return d * along + side * off
+
+func _road_pts(pa: Array) -> Array:
+	var out: Array = []
+	var s0: float = pa[1]
+	var e: float = float(pa[2]) + 3.0
+	var n := maxi(2, int((e - s0) / 7.0))
+	for i in n + 1:
+		out.append(road_at(pa, lerpf(s0, e, float(i) / n)))
+	return out
+
+
 ## Zemin: tek bir büyük düzlem; çimen, yollar ve meydan zemin shader'ında çizilir.
 ## circles: [[merkez, yarıçap]] toprak açıklıklar.
 func _build_ground(z: Dictionary, circles: Array = [], plaza_r := 0.0, plaza_style := 0) -> void:
 	var segs: Array = []
+	roads.clear()
 	for pa in paths:
-		var d := Vector2(sin(pa[0]), cos(pa[0]))
-		segs.append([d * float(pa[1]), d * (float(pa[2]) + 3.0), 1.7])
+		var pts := _road_pts(pa)
+		roads.append(pts)
+		for i in pts.size() - 1:
+			segs.append([pts[i], pts[i + 1], 1.7])
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(460, 460)
+	if terrain_amp > 0.0:
+		pm.subdivide_width = 190
+		pm.subdivide_depth = 190
 	var mi := MeshInstance3D.new()
 	mi.mesh = pm
-	mi.material_override = Decor.ground_mat(z, segs, circles, plaza_r, plaza_style)
+	var gm: ShaderMaterial = Decor.ground_mat(z, segs, circles, plaza_r, plaza_style)
+	gm.set_shader_parameter("terrain_amp", terrain_amp)
+	var fv: Array = []
+	for f in flats.slice(0, 10):
+		fv.append(Vector4(f[0].x, f[0].y, float(f[1]), 0))
+	while fv.size() < 10:
+		fv.append(Vector4.ZERO)
+	gm.set_shader_parameter("flats", PackedVector4Array(fv))
+	gm.set_shader_parameter("flat_n", mini(flats.size(), 10))
+	mi.material_override = gm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("no_drape", true)
 	world.add_child(mi)
 
 
+const CASTLE_S := 20.0       # kalenin yarı genişliği (duvardan merkeze, metre)
+const CASTLE_ROT := 0.3      # kale yolların yönüne göre döndürülmüş
+var castle_on := false
+
 func _build_cayir() -> void:
-	clear_r = 18.0
+	clear_r = CASTLE_S * 1.45   # kale ve çevresinde ağaç yok
+	castle_on = true
 	var north := 0.3 + PI
 	var east := 0.3 + PI / 2
 	paths = [[0.3, 8.0, 54.0], [east, 8.0, 58.0], [north, 8.0, 112.0], [0.3 + PI * 1.5, 8.0, 54.0]]
@@ -484,16 +572,20 @@ func _build_cayir() -> void:
 	var mill_a := 0.3 + PI * 0.75
 	var mdir := Vector2(sin(mill_a), cos(mill_a))
 	var mside := Vector2(mdir.y, -mdir.x)
-	var mill := mdir * 32.0
+	var mill := mdir * 44.0
 	var pond_a := 0.3 + PI * 0.25
-	var pond := Vector2(sin(pond_a), cos(pond_a)) * 31.0
+	var pond := Vector2(sin(pond_a), cos(pond_a)) * 44.0
+	terrain_amp = 4.2
+	flats = [[Vector2.ZERO, CASTLE_S * 1.5], [pond, 11.0], [mill, 17.0],
+		[Vector2(sin(east), cos(east)) * 58.0, 6.0], [Vector2(sin(north), cos(north)) * 112.0, 6.0]]
 	_plan_camps(CAMPS_CAYIR, [[mill, 13.0], [pond, 11.0]])
 	_build_ground(z, [[mill, 4.5], [pond, 9.0]] + _camp_circles(), 12.5, 1)
 	_pond(pond)
-	var houses := ["building_tavern_blue", "building_home_A_blue", "building_blacksmith_blue", "building_home_B_blue"]
-	for i in 4:
+	var houses := ["building_tavern_blue", "building_home_A_blue", "building_blacksmith_blue"]
+	for i in 3:
 		var a := 0.3 + PI / 4 + i * PI / 2
 		_house(Vector3(sin(a), 0, cos(a)) * 15.5, a + PI, houses[i])
+	_castle()
 	Decor.place(world, "building_well_blue", Vector3(4, 0, -3), 0.4, 3.4)
 	_add_obstacle(Vector2(4, -3), 1.2)
 	var wm := Decor.place(world, "building_windmill_blue", Vector3(mill.x, 0, mill.y), mill_a + PI, 6.5)
@@ -527,6 +619,9 @@ func _build_orman() -> void:
 	paths = [[-PI / 2, 0.0, 112.0], [0.0, 8.0, 70.0], [PI * 0.75, 8.0, 62.0]]
 	var z: Dictionary = ZONES["orman"]
 	var grave := Vector2(sin(1.1), cos(1.1)) * 36.0
+	terrain_amp = 3.6
+	flats = [[Vector2.ZERO, 10.0], [Vector2(-101, -2), 13.0], [grave, 10.0], [Vector2(-112, 0), 6.0],
+		[Vector2(sin(PI * 0.75), cos(PI * 0.75)) * 62.0, 6.0]]
 	_plan_camps(CAMPS_ORMAN, [[grave, 9.0], [Vector2(-101, -2), 14.0], [Vector2.ZERO, 8.0]])
 	_build_ground(z, [[Vector2(-101, -2), 7.5], [grave, 7.0]] + _camp_circles(), 8.0, 0)
 	# orman ortasında eski taş halka ve parlayan rün dairesi
@@ -557,7 +652,8 @@ func _build_orman() -> void:
 	var k := 0
 	for x in range(-22, -96, -15):
 		var s := 1.0 if k % 2 == 0 else -1.0
-		var lp := Vector3(x, 0, 2.6 * s)
+		var rp := road_at(paths[0], float(-x))
+		var lp := Vector3(rp.x, 0, rp.y + 2.6 * s)
 		Decor.place(world, "post_lantern", lp, PI / 2 * s, 1.0)
 		_add_obstacle(Vector2(lp.x, lp.z), 0.3)
 		_lamp(lp + Vector3(0, 2.6, -0.8 * s), Color("#ffb860"), 1.3, 7.0)
@@ -604,6 +700,55 @@ func _lamp(pos: Vector3, col: Color, energy: float, rng: float) -> void:
 
 const HOUSE_FIT := {"building_tavern_blue": [4.9, 3.1], "building_home_A_blue": [5.6, 2.4],
 	"building_blacksmith_blue": [4.6, 2.9], "building_home_B_blue": [5.3, 2.6]}
+
+## Köyü çevreleyen kale: dört yanda kapılı sur, köşelerde kuleler, bir köşede kale burcu.
+## Sur ve kuleler karakterin önünü kapatınca şeffaflaşır (ağaçlar gibi).
+func _castle() -> void:
+	var S := CASTLE_S
+	var walls: Array = []
+	var gates_x: Array = []
+	var towers: Array = []
+	for i in 4:
+		var a := CASTLE_ROT + i * PI / 2
+		var dir := Vector2(sin(a), cos(a))
+		var tan := Vector2(dir.y, -dir.x)
+		var c := dir * S
+		for k in [-2, -1, 0, 1, 2]:
+			var p: Vector2 = c + tan * (k * 8.0)
+			var xf := Decor.xform(Vector3(p.x, 0, p.y), a, 4.0)
+			if k == 0:
+				gates_x.append(xf)
+			else:
+				walls.append(xf)
+		# duvar boyunca engeller (kapı açıklığı hariç)
+		var u := -S
+		while u <= S:
+			if absf(u) > 2.6:
+				_add_obstacle(c + tan * u, 1.8)
+			u += 2.0
+		var corner := c + tan * S
+		towers.append(Decor.xform(Vector3(corner.x, 0, corner.y), a, 4.4))
+		_add_obstacle(corner, 2.6)
+		# kapının iki yanında küçük kuleler
+		for sd in [-1.0, 1.0]:
+			var tp: Vector2 = c + tan * 4.4 * sd + dir * 0.4
+			towers.append(Decor.xform(Vector3(tp.x, 0, tp.y), a, 3.0))
+			_add_obstacle(tp, 1.6)
+	Decor.multi(world, "wall_straight", walls, [], fade_mats)
+	Decor.multi(world, "wall_straight_gate", gates_x, [], fade_mats)
+	var big: Array = []
+	var small: Array = []
+	for t in towers:
+		(big if (t as Transform3D).basis.get_scale().x > 4.0 else small).append(t)
+	Decor.multi(world, "building_tower_A_blue", big, [], fade_mats)
+	Decor.multi(world, "building_tower_base_blue", small, [], fade_mats)
+	# kale burcu (eskiden 4. evin yeri)
+	var ka := 0.3 + PI / 4 + 3 * PI / 2
+	var kp := Vector2(sin(ka), cos(ka)) * 14.5
+	Decor.multi(world, "building_castle_blue", [Decor.xform(Vector3(kp.x, 0, kp.y), ka + PI, 3.3)], [], fade_mats)
+	_add_obstacle(kp, 3.6)
+	map_houses.append(kp)
+
 
 func _house(pos: Vector3, rot: float, model := "building_home_A_blue") -> void:
 	var h := Node3D.new()
@@ -1317,14 +1462,19 @@ func near_merchant() -> bool:
 	return false
 
 
+static func _seg_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / maxf(0.0001, ab.length_squared()), 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
 func _near_path(p: Vector2, w: float) -> bool:
 	if p.length() < clear_r:
 		return true
-	for pa in paths:
-		var d := Vector2(sin(pa[0]), cos(pa[0]))
-		var along := p.dot(d)
-		if along > float(pa[1]) - 2.0 and along < float(pa[2]) + 4.0 and absf(p.cross(d)) < w:
-			return true
+	for pts in roads:
+		for i in pts.size() - 1:
+			if _seg_dist(p, pts[i], pts[i + 1]) < w:
+				return true
 	for g in gates:
 		if p.distance_to(Vector2(g["pos"].x, g["pos"].z)) < 12.0:
 			return true
@@ -1454,13 +1604,15 @@ func _dots(n: int, cols: Array, r: float, y: float, glow: bool) -> void:
 
 
 ## Ağaç türleri: [model, olasılık eşiği, en küçük ölçek, en büyük ölçek, engel yarıçapı (ölçek başına), sallanma]
-const MEADOW_TREES := [["tree_single_A", 0.34, 4.6, 6.4, 0.16, 0.035], ["tree_single_B", 0.7, 4.4, 6.0, 0.17, 0.035],
-	["trees_B_small", 0.83, 4.2, 5.2, 0.45, 0.035], ["trees_A_small", 0.91, 4.2, 5.2, 0.45, 0.035],
-	["tree_pine_yellow_large", 0.96, 0.5, 0.65, 1.1, 0.004], ["tree_pine_orange_large", 1.0, 0.5, 0.65, 1.1, 0.004]]
-const FOREST_TREES := [["tree_single_A", 0.3, 4.4, 6.0, 0.16, 0.035], ["tree_single_B", 0.52, 4.2, 5.6, 0.17, 0.035],
-	["trees_B_medium", 0.66, 4.0, 5.0, 0.42, 0.03], ["trees_A_medium", 0.76, 4.0, 5.0, 0.42, 0.03],
-	["tree_dead_large", 0.85, 0.9, 1.25, 0.45, 0.0], ["tree_dead_medium", 0.92, 1.0, 1.3, 0.35, 0.0],
-	["tree_dead_large_decorated", 0.95, 0.9, 1.1, 0.45, 0.0], ["tree_dead_small", 1.0, 1.2, 1.5, 0.3, 0.0]]
+# [tür, birikimli olasılık, en küçük ölçek, en büyük ölçek, engel yarıçapı (ölçek başına), sallanma]
+# "mt_" ile başlayanlar kodla yapılan masalsı ağaçlar (magic_trees.gd), diğerleri hazır modeller.
+const MEADOW_TREES := [["mt_mese", 0.3, 0.85, 1.25, 0.45, 0.004], ["mt_sakura", 0.46, 0.85, 1.2, 0.45, 0.004],
+	["mt_altin", 0.6, 0.85, 1.2, 0.45, 0.004], ["mt_fener", 0.74, 0.9, 1.2, 0.45, 0.004],
+	["mt_spiral", 1.0, 0.8, 1.35, 0.3, 0.003]]
+const FOREST_TREES := [["mt_ruh_mor", 0.3, 0.9, 1.35, 0.45, 0.003], ["mt_ruh_mavi", 0.52, 0.9, 1.35, 0.45, 0.003],
+	["mt_spiral_koyu", 0.68, 0.85, 1.4, 0.3, 0.003], ["mt_mantar", 0.8, 0.85, 1.3, 0.75, 0.0015],
+	["tree_dead_large", 0.88, 0.9, 1.25, 0.45, 0.0], ["tree_dead_large_decorated", 0.94, 0.9, 1.1, 0.45, 0.0],
+	["tree_dead_medium", 1.0, 1.0, 1.3, 0.35, 0.0]]
 
 func _plant_trees(types: Array, n: int, rmin: float, tint: Color, dead_tint: Color) -> void:
 	var xf := {}
@@ -1484,12 +1636,34 @@ func _plant_trees(types: Array, n: int, rmin: float, tint: Color, dead_tint: Col
 				break
 		placed += 1
 	for t in types:
-		var dead := str(t[0]).begins_with("tree_dead")
-		Decor.multi(world, t[0], xf[t[0]], cl[t[0]], fade_mats, t[5], dead_tint if dead else tint)
+		var nm: String = t[0]
+		if nm.begins_with("mt_"):
+			_magic_multi(nm, xf[nm], cl[nm], float(t[5]))
+			continue
+		var dead := nm.begins_with("tree_dead")
+		Decor.multi(world, nm, xf[nm], cl[nm], fade_mats, t[5], dead_tint if dead else tint)
+
+
+## Masalsı ağaçları tek seferde çizer (MultiMesh: aynı modelden yüzlerce kopya, telefonu yormaz).
+func _magic_multi(kind: String, xf: Array, cols: Array, sway: float) -> void:
+	if xf.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = MagicTrees.mesh(kind)
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+		mm.set_instance_color(i, cols[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = MagicTrees.material(fade_mats, sway)
+	world.add_child(mmi)
 
 
 func _build_nature() -> void:
-	_plant_trees(MEADOW_TREES, 165, 20.0, Color("#d0f0b0"), Color.WHITE)
+	_plant_trees(MEADOW_TREES, 150, 20.0, Color("#d0f0b0"), Color.WHITE)
 	_build_border(Color("#b8e0a0"), Color("#a8acb8"))
 	_rocks(60, Color("#c8c8c0"))
 	_dots(900, [Color("#ff5d5d"), Color("#ffe14d"), Color.WHITE, Color("#c77dff"), Color("#ff9ad5")], 0.12, 0.2, false)
@@ -1497,7 +1671,7 @@ func _build_nature() -> void:
 
 
 func _build_forest() -> void:
-	_plant_trees(FOREST_TREES, 250, 12.0, Color("#6f9a86"), Color("#9a90a8"))
+	_plant_trees(FOREST_TREES, 220, 12.0, Color("#6f9a86"), Color("#9a90a8"))
 	_build_border(Color("#5f8576"), Color("#6c7288"))
 	_rocks(70, Color("#8a8c98"))
 	_dots(260, [Color("#7dffd0"), Color("#b98bff"), Color("#6fd0ff")], 0.14, 0.12, true)
@@ -1813,17 +1987,19 @@ func _dungeon_props(rooms: Array, halls: Array, z: Dictionary) -> void:
 ## Yerde bir uyarı dairesi açar; süre dolunca içindeysen hasar alırsın.
 func telegraph(pos: Vector3, r: float, delay: float, dmg: float, col: Color) -> void:
 	var nd := Node3D.new()
-	nd.position = Vector3(pos.x, 0.06, pos.z)
+	nd.position = Vector3(pos.x, 0.06 + ground_h(pos.x, pos.z), pos.z)
 	world.add_child(nd)
 	var outer := MeshInstance3D.new()
 	outer.mesh = _disc(1.0)
 	outer.material_override = _glow_mat(Color(col, 0.28))
+	outer.material_override.no_depth_test = terrain_amp > 0.0   # tepede de görünsün
 	outer.scale = Vector3(r, 1, r)
 	outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	nd.add_child(outer)
 	var inner := MeshInstance3D.new()
 	inner.mesh = _disc(1.0)
 	inner.material_override = _glow_mat(Color(col, 0.45))
+	inner.material_override.no_depth_test = terrain_amp > 0.0
 	inner.position.y = 0.01
 	inner.scale = Vector3(0.05, 1, 0.05)
 	inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1850,12 +2026,12 @@ func _update_telegraphs(dt: float) -> void:
 # ---------------- Canavar avlanma alanları ----------------
 # Her alan: [başlangıç noktasına uzaklık, en düşük sv, en yüksek sv, türler, sayı, ad]
 const CAMPS_CAYIR := [
-	[30.0, 1, 2, ["sumuk"], 8, "Lav Çukuru"],
-	[40.0, 2, 3, ["sumuk", "tavsan"], 8, "Lav Çukuru"],
-	[50.0, 3, 4, ["tavsan", "sumuk"], 8, "Kristal Bayırı"],
-	[60.0, 4, 5, ["tavsan"], 7, "Kristal Bayırı"],
-	[70.0, 5, 6, ["mantar", "tavsan"], 8, "Kök Korusu"],
-	[80.0, 6, 7, ["mantar"], 7, "Kök Korusu"],
+	[46.0, 1, 2, ["sumuk"], 8, "Lav Çukuru"],
+	[52.0, 2, 3, ["sumuk", "tavsan"], 8, "Lav Çukuru"],
+	[60.0, 3, 4, ["tavsan", "sumuk"], 8, "Kristal Bayırı"],
+	[68.0, 4, 5, ["tavsan"], 7, "Kristal Bayırı"],
+	[76.0, 5, 6, ["mantar", "tavsan"], 8, "Kök Korusu"],
+	[84.0, 6, 7, ["mantar"], 7, "Kök Korusu"],
 	[92.0, 7, 8, ["kaplumbaga", "mantar"], 7, "Rün Kıyısı"],
 	[104.0, 9, 10, ["kaplumbaga", "mantar"], 7, "Rün Kıyısı"],
 ]
@@ -1898,10 +2074,10 @@ func _camp_ok(p: Vector2, avoid: Array) -> bool:
 	if p.length() < clear_r + R * 0.6 + 2.0:
 		return false
 	for pa in paths:
-		var d := Vector2(sin(pa[0]), cos(pa[0]))
-		var along := p.dot(d)
-		if along > float(pa[1]) - R and along < float(pa[2]) + R and absf(p.cross(d)) < R * 0.75 + 2.5:
-			return false
+		var pts := _road_pts(pa)
+		for i in pts.size() - 1:
+			if _seg_dist(p, pts[i], pts[i + 1]) < R * 0.75 + 2.5:
+				return false
 	for av in avoid:
 		if p.distance_to(av[0]) < float(av[1]) + R:
 			return false
@@ -2127,6 +2303,7 @@ func _process(dt: float) -> void:
 	if not playing or ui_open:
 		return
 	_player_update(dt)
+	hero.position.y = gh(hero.position)   # tepelerde zemine basar
 	_update_loot(dt)
 	_update_gates(dt)
 	if ambient != null:
@@ -2515,7 +2692,8 @@ func _meteor(pos: Vector3, delay: float) -> void:
 	var mark := MeshInstance3D.new()
 	mark.mesh = _disc(2.4)
 	mark.material_override = _glow_mat(Color(1.0, 0.5, 0.15, 0.25))
-	mark.position = Vector3(pos.x, 0.06, pos.z)
+	mark.material_override.no_depth_test = terrain_amp > 0.0
+	mark.position = Vector3(pos.x, 0.06 + ground_h(pos.x, pos.z), pos.z)
 	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(mark)
 	strikes.append({"node": mi, "mark": mark, "pos": Vector3(pos.x, 0, pos.z), "t": delay, "max": delay})
@@ -2668,7 +2846,7 @@ func _roll_drops(m: Monster) -> void:
 func _spawn_loot(pos: Vector3, it: Dictionary) -> void:
 	var col := Items.rarity_color(int(it["rarity"]))
 	var nd := Node3D.new()
-	nd.position = pos
+	nd.position = Vector3(pos.x, ground_h(pos.x, pos.z), pos.z)
 	add_child(nd)
 	var sack := SphereMesh.new()
 	sack.radius = 0.26
