@@ -37,27 +37,56 @@ var slam_t := 0.0
 const SPIN_TIME := 0.5
 const SLAM_TIME := 0.45
 
-var walk_t := 0.0
 var model: Node3D
-var leg_l: Node3D
-var leg_r: Node3D
-var arm_l: Node3D
-var arm_r: Node3D
 var mats: Array[StandardMaterial3D] = []
 var flashing := false
 
 # eşyalar
 var bag: Array = []
 var gear: Dictionary = {}
-var blade_mats: Array = []
-var boot_mats: Array = []
-var hand_mats: Array = []
-var helmet: Node3D
-var helmet_mats: Array = []
-var armor: Node3D
-var armor_mats: Array = []
-var gem: MeshInstance3D
-var glow: Array = []  # [materyal, parlaklık]
+var glow: Array = []  # [materyal, parlaklık, renk]
+
+# --- hazır 3D model (KayKit, CC0) ---
+var rig: Node3D            # karakter modeli
+var sk: Skeleton3D         # iskelet (kemikler)
+var ap: AnimationPlayer    # animasyon oynatıcı
+var body_mats: Array[StandardMaterial3D] = []
+var wpn_mats: Array[StandardMaterial3D] = []
+var weapons: Array = []    # ele takılı silah/kalkan düğümleri
+var wpn_light: OmniLight3D
+var props := {}            # kask, pelerin, şapka düğümleri
+var heads := {}            # "normal" ve "kapşonlu" kafa
+var act_t := 0.0           # bir hareket animasyonu oynuyor
+var act := ""
+var _prev := {}
+var two_hand := false
+var combo := 0
+
+const MODEL_SCALE := 0.95
+const CHARS := {"savasci": "Knight", "buyucu": "Mage", "suikastci": "Rogue", "destek": "Mage"}
+## Nadirliğe göre silah şekli: [sağ el, sol el]
+const WEAPON_SHAPES := {
+	"savasci": [["sword_1handed", ""], ["sword_1handed", "shield_round"], ["axe_1handed", "shield_square"],
+		["sword_1handed", "shield_badge_color"], ["sword_2handed_color", ""]],
+	"buyucu": [["wand", ""], ["wand", "spellbook_closed"], ["staff", ""], ["staff", "spellbook_open"], ["staff", "spellbook_open"]],
+	"suikastci": [["dagger", "dagger"], ["dagger", "dagger"], ["dagger", "dagger"], ["dagger", "dagger"], ["dagger", "dagger"]],
+	"destek": [["wand", ""], ["wand", "shield_round_color"], ["staff", ""], ["staff", "shield_badge_color"], ["staff", "shield_spikes_color"]],
+}
+## Eşyanın elde nasıl durduğunu hangi kemikten öğreneceğiz: [model, kemik]
+const ITEM_BONE := {
+	"sword_1handed": ["Knight", "1H_Sword"], "axe_1handed": ["Knight", "1H_Sword"],
+	"sword_2handed_color": ["Knight", "2H_Sword"], "sword_2handed": ["Knight", "2H_Sword"],
+	"wand": ["Mage", "1H_Wand"], "staff": ["Mage", "2H_Staff"],
+	"spellbook_open": ["Mage", "Spellbook_open"], "spellbook_closed": ["Mage", "Spellbook"],
+	"shield_round": ["Knight", "Round_Shield"], "shield_round_color": ["Knight", "Round_Shield"],
+	"shield_square": ["Knight", "Rectangle_Shield"], "shield_square_color": ["Knight", "Rectangle_Shield"],
+	"shield_badge_color": ["Knight", "Badge_Shield"], "shield_spikes_color": ["Knight", "Spike_Shield"],
+	"dagger": ["Rogue", "Knife"], "dagger_l": ["Rogue", "Knife_Offhand"],
+}
+const DAGGER_SCALE := [0.9, 1.0, 1.12, 1.25, 1.4]
+
+static var _donors := {}
+static var _tex := {}
 
 
 static func mat(c: Color) -> StandardMaterial3D:
@@ -157,71 +186,58 @@ func setup(g: String, nm: String, c := "savasci") -> void:
 	swing_time = float(cdata()["swing"])
 	model = Node3D.new()
 	add_child(model)
+	var base: String = CHARS[cls]
+	rig = load("res://models/chars/%s.glb" % base).instantiate()
+	rig.scale = Vector3.ONE * MODEL_SCALE
+	model.add_child(rig)
+	sk = rig.find_child("Skeleton3D", true, false)
+	ap = rig.find_child("AnimationPlayer", true, false)
+	for a in ["Idle", "Running_A", "Walking_A", "2H_Melee_Attack_Spinning", "Spellcasting"]:
+		ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+	# modelin içindeki hazır silah ve kalkanları gizle; kask/pelerin/şapkayı sakla
+	for ch in sk.get_children():
+		if ch is BoneAttachment3D:
+			ch.visible = false
+			props[str(ch.name)] = ch
+	# kafa: kızlar için kız kafası, erkekler için erkek kafası
 	var girl := g == "kiz"
-	var skin := Color("#f2c79b")
-	var tunic := Color("#c2417a") if girl else Color("#2f78c4")
-	var pants := Color("#efe2d0") if girl else Color("#3b3f5c")
-	var hair := Color("#d9822b") if girl else Color("#4a2e1a")
-	var boots := Color("#5a3a22")
+	var head_name := ""
+	for ch in sk.get_children():
+		if ch is MeshInstance3D and str(ch.name).contains("_Head"):
+			head_name = str(ch.name)
+	var want := "Rogue_Head" if girl else ("Mage_Head" if cls == "suikastci" else head_name)
+	if want != head_name:
+		sk.get_node(head_name).free()
+		heads["normal"] = _borrow_skinned("Rogue" if girl else "Mage", want)
+	else:
+		heads["normal"] = sk.get_node(head_name)
+	if cls == "suikastci":
+		heads["hood"] = _borrow_skinned("Rogue_Hooded", "Rogue_Head_Hooded")
+		heads["hood"].visible = false
+	# sınıfın kaskı, pelerini ve şapkası
 	match cls:
+		"savasci":
+			props["kask"] = props["Knight_Helmet"]
+			props["pelerin"] = props["Knight_Cape"]
 		"buyucu":
-			tunic = Color("#6a3fc0") if girl else Color("#4b3aa8")
-			pants = Color("#2e2550")
+			props["sapka"] = props["Mage_Hat"]
+			props["pelerin"] = props["Mage_Cape"]
+			props["sapka"].visible = true
 		"suikastci":
-			tunic = Color("#2f3440")
-			pants = Color("#1d2028")
-			boots = Color("#24262c")
+			props["pelerin"] = props["Rogue_Cape"]
 		"destek":
-			tunic = Color("#f0e8d2")
-			pants = Color("#c9b98f") if not girl else Color("#f7f1e0")
-
-	# bacaklar
-	leg_l = _pivot(model, Vector3(0.14, 0.85, 0))
-	leg_r = _pivot(model, Vector3(-0.14, 0.85, 0))
-	for lg in [leg_l, leg_r]:
-		_cap(lg, 0.11, 0.75, pants, Vector3(0, -0.38, 0))
-		boot_mats.append(_box(lg, Vector3(0.2, 0.14, 0.3), boots, Vector3(0, -0.78, 0.04)).material_override)
-	# gövde ve kemer
-	_box(model, Vector3(0.5, 0.6, 0.3), tunic, Vector3(0, 1.17, 0))
-	_box(model, Vector3(0.52, 0.08, 0.32), Color("#6b4423"), Vector3(0, 0.92, 0))
-	if girl or cls == "buyucu":
-		var sk := CylinderMesh.new()
-		sk.top_radius = 0.27
-		sk.bottom_radius = 0.42
-		sk.height = 0.42
-		_mesh(model, sk, tunic, Vector3(0, 0.72, 0))
-	# kafa, saç, gözler
-	_sph(model, 0.24, skin, Vector3(0, 1.72, 0))
-	_sph(model, 0.255, hair, Vector3(0, 1.8, -0.03), Vector3(1, 0.75, 1))
-	if girl:
-		_box(model, Vector3(0.44, 0.52, 0.12), hair, Vector3(0, 1.55, -0.17))
-		_sph(model, 0.07, Color("#ff7aa8"), Vector3(0.18, 1.9, 0.05))
-	for s in [-1.0, 1.0]:
-		_sph(model, 0.04, Color("#1a1a1a"), Vector3(0.09 * s, 1.73, 0.21))
-	_class_parts()
-	# kollar
-	arm_l = _pivot(model, Vector3(0.33, 1.42, 0))
-	arm_r = _pivot(model, Vector3(-0.33, 1.42, 0))
-	for ar in [arm_l, arm_r]:
-		_cap(ar, 0.085, 0.55, tunic, Vector3(0, -0.25, 0))
-		hand_mats.append(_sph(ar, 0.09, skin, Vector3(0, -0.55, 0)).material_override)
-	_weapon()
-	# kask, zırh ve kolye taşı (eşya giyilince görünür)
-	helmet = _pivot(model, Vector3.ZERO)
-	helmet_mats.append(_sph(helmet, 0.28, Color.GRAY, Vector3(0, 1.8, -0.01), Vector3(1, 0.72, 1.06)).material_override)
-	var rim := CylinderMesh.new()
-	rim.top_radius = 0.3
-	rim.bottom_radius = 0.31
-	rim.height = 0.06
-	helmet_mats.append(_mesh(helmet, rim, Color.GRAY, Vector3(0, 1.76, -0.01)).material_override)
-	helmet.visible = false
-	armor = _pivot(model, Vector3.ZERO)
-	armor_mats.append(_box(armor, Vector3(0.56, 0.46, 0.36), Color.GRAY, Vector3(0, 1.24, 0)).material_override)
-	for s in [-1.0, 1.0]:
-		armor_mats.append(_sph(armor, 0.14, Color.GRAY, Vector3(0.3 * s, 1.44, 0)).material_override)
-	armor.visible = false
-	gem = _sph(model, 0.065, Color.WHITE, Vector3(0, 1.4, 0.2))
-	gem.visible = false
+			props["pelerin"] = props["Mage_Cape"]
+			props["kask"] = _borrow_prop("Knight", "Knight_Helmet")
+	body_mats = []
+	_collect(rig, body_mats)
+	mats = body_mats.duplicate()
+	wpn_light = OmniLight3D.new()
+	wpn_light.omni_range = 2.0
+	wpn_light.light_energy = 0.9
+	wpn_light.position = Vector3(0, 0.35, 0.3)
+	wpn_light.visible = false
+	model.add_child(wpn_light)
+	ap.play("Idle")
 	# Kutsal Kalkan baloncuğu
 	var bs := SphereMesh.new()
 	bs.radius = 1.0
@@ -241,81 +257,97 @@ func setup(g: String, nm: String, c := "savasci") -> void:
 	add_child(bubble)
 	# yerdeki yuvarlak gölge
 	add_child(blob_shadow(0.45))
+	apply_gear()
 
 
-## Sınıfa özel şapka, maske, taç.
-var class_hat: Node3D
+# --- model parçası ödünç alma ---
+static func _donor(nm: String) -> Node3D:
+	if not _donors.has(nm):
+		_donors[nm] = load("res://models/chars/%s.glb" % nm).instantiate()
+	return _donors[nm]
 
-func _class_parts() -> void:
-	class_hat = _pivot(model, Vector3.ZERO)
-	match cls:
-		"buyucu":
-			var brim := CylinderMesh.new()
-			brim.top_radius = 0.42
-			brim.bottom_radius = 0.42
-			brim.height = 0.04
-			_mesh(class_hat, brim, Color("#33246e"), Vector3(0, 1.9, 0))
-			var cone := CylinderMesh.new()
-			cone.top_radius = 0.0
-			cone.bottom_radius = 0.24
-			cone.height = 0.55
-			_mesh(class_hat, cone, Color("#3f2a85"), Vector3(0, 2.17, -0.03)).rotation.x = -0.18
-			_mesh(class_hat, _ring_mesh(0.25, 0.03), Color("#e2b33c"), Vector3(0, 1.95, 0))
-		"suikastci":
-			# yüz maskesi ve başlık bandı
-			_box(model, Vector3(0.42, 0.13, 0.2), Color("#7a1f2b"), Vector3(0, 1.63, 0.12))
-			_mesh(class_hat, _ring_mesh(0.26, 0.04), Color("#7a1f2b"), Vector3(0, 1.85, -0.02))
-			_box(model, Vector3(0.08, 0.6, 0.34), Color("#5a3a22"), Vector3(0.0, 1.2, 0)).rotation.z = 0.7
-		"destek":
-			# altın taç ve kemer
-			_mesh(class_hat, _ring_mesh(0.25, 0.035), Color("#f2c440"), Vector3(0, 1.88, 0))
-			_sph(class_hat, 0.05, Color("#6ad7ff"), Vector3(0, 1.9, 0.25))
-			_box(model, Vector3(0.53, 0.09, 0.33), Color("#e2b33c"), Vector3(0, 0.93, 0))
+## Başka bir modelin kemiğe bağlı parçasının (silah, kask) yerini bulur: [ana kemik, konum].
+static func _bone_rel(donor: String, bone: String) -> Array:
+	var dsk: Skeleton3D = _donor(donor).find_child("Skeleton3D", true, false)
+	var b := dsk.find_bone(bone)
+	var p := dsk.get_bone_parent(b)
+	return [dsk.get_bone_name(p), dsk.get_bone_global_rest(p).affine_inverse() * dsk.get_bone_global_rest(b)]
+
+func _attach(bone_rel: Array) -> Node3D:
+	var att := BoneAttachment3D.new()
+	att.bone_name = bone_rel[0]
+	sk.add_child(att)
+	var holder := Node3D.new()
+	holder.transform = bone_rel[1]
+	att.add_child(holder)
+	return holder
+
+## Başka modelin derisine bağlı (iskeletle oynayan) bir parçasını, ör. kafasını, alır.
+func _borrow_skinned(donor: String, part: String) -> MeshInstance3D:
+	var src: MeshInstance3D = _donor(donor).find_child(part, true, false)
+	var mi: MeshInstance3D = src.duplicate()
+	sk.add_child(mi)
+	mi.skeleton = NodePath("..")
+	return mi
+
+## Başka modelin kemiğe takılı bir parçasını (kask) alır.
+func _borrow_prop(donor: String, part: String) -> Node3D:
+	var src: Node = _donor(donor).find_child("Skeleton3D", true, false).get_node(part)
+	var holder := _attach(_bone_rel(donor, part))
+	holder.add_child(src.get_child(0).duplicate())
+	holder.get_parent().visible = false
+	return holder.get_parent()
+
+## Materyalleri kopyalar (kızarma, saydamlık ve parlama için) ve sınıf renklerini uygular.
+func _collect(n: Node, out: Array) -> void:
+	if n is MeshInstance3D and n.mesh != null:
+		for i in n.mesh.get_surface_count():
+			var m0 = n.get_surface_override_material(i)
+			if m0 == null:
+				m0 = n.mesh.surface_get_material(i)
+			if not (m0 is StandardMaterial3D):
+				continue
+			var m: StandardMaterial3D = m0.duplicate()
+			var tex: Texture2D = m.albedo_texture
+			if tex != null:
+				var p := tex.resource_path
+				if cls == "destek" and p.contains("mage_texture"):
+					m.albedo_texture = _class_tex("cleric")
+				elif cls == "suikastci" and p.contains("rogue_texture"):
+					m.albedo_texture = _class_tex("shadow")
+			n.set_surface_override_material(i, m)
+			out.append(m)
+	for ch in n.get_children():
+		_collect(ch, out)
+
+static func _class_tex(nm: String) -> Texture2D:
+	if not _tex.has(nm):
+		_tex[nm] = load("res://models/chars/%s_texture.png" % nm)
+	return _tex[nm]
 
 
-func _ring_mesh(r: float, t: float) -> TorusMesh:
-	var tm := TorusMesh.new()
-	tm.inner_radius = r - t
-	tm.outer_radius = r + t
-	tm.rings = 24
-	tm.ring_segments = 6
-	return tm
-
-
-## Sınıfın silahı: kılıç, asa, iki hançer ya da değnek.
-func _weapon() -> void:
-	var sw := _pivot(arm_r, Vector3(0, -0.56, 0.02))
-	match cls:
-		"buyucu", "destek":
-			var stick := CylinderMesh.new()
-			stick.top_radius = 0.035
-			stick.bottom_radius = 0.04
-			stick.height = 1.5
-			_mesh(sw, stick, Color("#6b4423") if cls == "buyucu" else Color("#e8dcc0"), Vector3(0, 0.3, 0.05))
-			if cls == "destek":
-				_mesh(sw, _ring_mesh(0.14, 0.025), Color("#e2b33c"), Vector3(0, 1.12, 0.05)).rotation.x = PI / 2
-			blade_mats.append(_sph(sw, 0.13 if cls == "buyucu" else 0.1, Color("#7fd0ff") if cls == "buyucu" else Color("#ffe28a"), Vector3(0, 1.12, 0.05)).material_override)
-		"suikastci":
-			for arm in [arm_r, arm_l]:
-				var p: Node3D = sw if arm == arm_r else _pivot(arm_l, Vector3(0, -0.56, 0.02))
-				_box(p, Vector3(0.05, 0.05, 0.16), Color("#3a2a1a"), Vector3.ZERO)
-				_box(p, Vector3(0.16, 0.04, 0.04), Color("#8d949c"), Vector3(0, 0, 0.09))
-				blade_mats.append(_box(p, Vector3(0.06, 0.02, 0.42), Color("#c9d3de"), Vector3(0, 0, 0.32)).material_override)
-		_:
-			_box(sw, Vector3(0.05, 0.05, 0.22), Color("#5a3a22"), Vector3.ZERO)
-			_box(sw, Vector3(0.26, 0.05, 0.06), Color("#e2b33c"), Vector3(0, 0, 0.12))
-			blade_mats.append(_box(sw, Vector3(0.07, 0.025, 0.85), Color("#dfe6ee"), Vector3(0, 0, 0.56)).material_override)
-
-
-func _weapon_default() -> Color:
-	match cls:
-		"buyucu":
-			return Color("#7fd0ff")
-		"destek":
-			return Color("#ffe28a")
-		"suikastci":
-			return Color("#c9d3de")
-	return Color("#dfe6ee")
+## Nadirliğe göre elindeki silahı ve kalkanı/kitabı değiştirir.
+func _build_weapons(r: int) -> void:
+	for w in weapons:
+		w.get_parent().queue_free()
+	weapons.clear()
+	wpn_mats.clear()
+	var shape: Array = WEAPON_SHAPES[cls][clampi(r, 0, 4)]
+	two_hand = str(shape[0]).begins_with("sword_2") or (cls == "buyucu" and shape[0] == "staff" and shape[1] == "")
+	for i in 2:
+		var it: String = shape[i]
+		if it == "":
+			continue
+		var key := "dagger_l" if (it == "dagger" and i == 1) else it
+		var holder := _attach(_bone_rel(ITEM_BONE[key][0], ITEM_BONE[key][1]))
+		var node: Node3D = load("res://models/items/%s.gltf" % it).instantiate()
+		holder.add_child(node)
+		if it == "dagger":
+			node.scale = Vector3.ONE * DAGGER_SCALE[clampi(r, 0, 4)]
+		weapons.append(holder)
+		_collect(node, wpn_mats)
+	mats = body_mats.duplicate()
+	mats.append_array(wpn_mats)
 
 
 ## Görünmezken yarı saydam olur.
@@ -346,6 +378,34 @@ static func blob_shadow(r: float) -> MeshInstance3D:
 	return mi
 
 
+# --- animasyonlar ---
+func _act(anim: String, dur: float, blend := 0.08) -> void:
+	var a := ap.get_animation(anim)
+	if a == null:
+		return
+	act = anim
+	act_t = dur
+	ap.play(anim, blend, a.length / maxf(0.05, dur))
+	if not a.loop_mode:
+		ap.seek(0.0, true)
+
+## Bir sayaç yeniden kurulduysa (yeni saldırı/yetenek başladıysa) true.
+func _started(key: String, v: float) -> bool:
+	var p: float = _prev.get(key, 0.0)
+	_prev[key] = v
+	return v > p + 0.001
+
+func _attack_anim() -> String:
+	combo += 1
+	if cdata()["ranged"]:
+		return "Spellcast_Shoot" if combo % 2 == 0 or cls == "buyucu" else "1H_Melee_Attack_Chop"
+	if cls == "suikastci":
+		return ["Dualwield_Melee_Attack_Slice", "Dualwield_Melee_Attack_Chop"][combo % 2]
+	if two_hand:
+		return ["2H_Melee_Attack_Slice", "2H_Melee_Attack_Chop"][combo % 2]
+	return ["1H_Melee_Attack_Slice_Diagonal", "1H_Melee_Attack_Chop", "1H_Melee_Attack_Slice_Horizontal"][combo % 3]
+
+
 func _process(dt: float) -> void:
 	if model == null:
 		return
@@ -354,61 +414,57 @@ func _process(dt: float) -> void:
 	hurt_t = maxf(0.0, hurt_t - dt)
 	_flash(hurt_t > 0.0)
 	if not alive:
-		model.rotation.x = lerpf(model.rotation.x, -PI / 2.0, minf(1.0, dt * 6.0))
-		model.position.y = lerpf(model.position.y, 0.25, minf(1.0, dt * 6.0))
+		if act != "Death_A":
+			_act("Death_A", 0.8, 0.1)
+			act_t = 9999.0
 		return
-	model.rotation.x = lerpf(model.rotation.x, 0.0, minf(1.0, dt * 8.0))
-	var sw := 0.0
-	if moving:
-		walk_t += dt * 11.0
-		sw = sin(walk_t) * 0.7
+	if act == "Death_A":
+		act_t = 0.0
+		act = ""
+	act_t = maxf(0.0, act_t - dt)
+	spin_t = maxf(0.0, spin_t - dt)
+	dash_t = maxf(0.0, dash_t - dt)
+	slam_t = maxf(0.0, slam_t - dt)
+	cast_t = maxf(0.0, cast_t - dt)
+	hop = maxf(0.0, hop - dt)
+	# yeni bir hareket başladı mı?
+	if _started("spin", spin_t):
+		_act("2H_Melee_Attack_Spinning", SPIN_TIME / 2.0)
+		act_t = SPIN_TIME
+	elif _started("slam", slam_t):
+		_act("2H_Melee_Attack_Chop", SLAM_TIME + 0.15)
+	elif _started("dash", dash_t):
+		_act("Dodge_Forward", maxf(0.3, dash_t))
+	elif _started("cast", cast_t):
+		_act("Spellcast_Raise", 0.6)
+	elif _started("attack", attack_t):
+		var cd := float(cdata()["atk_cd"])
+		_act(_attack_anim(), clampf(cd * 0.95, 0.3, 0.7))
+	elif _started("hop", hop):
+		_act("Cheer", 1.0)
 	else:
-		walk_t = 0.0
-	var k := minf(1.0, dt * 15.0)
-	leg_l.rotation.x = lerpf(leg_l.rotation.x, sw, k)
-	leg_r.rotation.x = lerpf(leg_r.rotation.x, -sw, k)
-	arm_l.rotation.x = lerpf(arm_l.rotation.x, -sw * 0.8, k)
-	if attack_t > 0.0:
-		var p := 1.0 - attack_t / swing_time
-		arm_r.rotation.x = lerpf(-2.8, -0.3, ease(p, 0.4))
-		if cls == "suikastci":
-			arm_l.rotation.x = lerpf(-0.3, -2.6, ease(p, 0.4))
-	else:
-		arm_r.rotation.x = lerpf(arm_r.rotation.x, sw * 0.8, k)
+		pass
+	if act_t <= 0.0:
+		var want := "Running_A" if moving else "Idle"
+		if act != want:
+			act = want
+			ap.play(want, 0.15)
 	stealth_t = maxf(0.0, stealth_t - dt)
 	set_ghost(stealth_t > 0.0)
 	shield_t = maxf(0.0, shield_t - dt)
 	bubble.visible = shield_t > 0.0
 	if bubble.visible:
 		bubble.rotation.y += dt
-	cast_t = maxf(0.0, cast_t - dt)
-	if cast_t > 0.0:
-		var cp := 1.0 - cast_t / CAST_TIME
-		arm_r.rotation.x = -2.6 + cp * 0.6
-		arm_l.rotation.x = -2.6 + cp * 0.6
-	hop = maxf(0.0, hop - dt)
-	var y := absf(sin(walk_t)) * 0.06
-	if hop > 0.0:
-		y += sin(hop / 0.5 * PI) * 0.45
+	var y := 0.0
+	if slam_t > 0.0:
+		y = sin((1.0 - slam_t / SLAM_TIME) * PI) * 0.9
 	model.position.y = y
-	# yetenek animasyonları
-	spin_t = maxf(0.0, spin_t - dt)
-	dash_t = maxf(0.0, dash_t - dt)
-	slam_t = maxf(0.0, slam_t - dt)
 	if spin_t > 0.0:
 		model.rotation.y = (1.0 - spin_t / SPIN_TIME) * TAU * 2.0
-		arm_r.rotation.x = -1.5
 	else:
 		model.rotation.y = 0.0
-	if dash_t > 0.0:
-		model.rotation.x = 0.45
-		leg_l.rotation.x = -0.8
-		leg_r.rotation.x = 0.8
-	if slam_t > 0.0:
-		var p := 1.0 - slam_t / SLAM_TIME
-		model.position.y = sin(p * PI) * 0.9
-		arm_r.rotation.x = lerpf(-3.0, -0.2, p)
-		arm_l.rotation.x = lerpf(-3.0, -0.2, p)
+	if wpn_light.visible:
+		wpn_light.light_energy = 0.8 + sin(Time.get_ticks_msec() * 0.006) * 0.25
 
 
 func revive() -> void:
@@ -417,8 +473,10 @@ func revive() -> void:
 	shield_t = 0.0
 	hp = max_hp()
 	mana = max_mana()
-	model.rotation.x = 0.0
+	model.rotation = Vector3.ZERO
 	model.position.y = 0.0
+	act_t = 0.0
+	act = ""
 
 
 func _flash(on: bool) -> void:
@@ -433,34 +491,58 @@ func _flash(on: bool) -> void:
 		_apply_glow()
 
 
-func _gear_col(slot: String, default: Color) -> Color:
-	if not gear.has(slot) or int(gear[slot]["rarity"]) == 0:
-		return default
-	return Items.rarity_color(int(gear[slot]["rarity"]))
+func _rar(slot: String) -> int:
+	return int(gear[slot]["rarity"]) if gear.has(slot) else -1
 
-func _paint(list: Array, slot: String, default: Color) -> void:
-	var c := _gear_col(slot, default)
-	var r := int(gear[slot]["rarity"]) if gear.has(slot) else 0
+## Eşyanın nadirlik rengine boyar; destansı ve efsanevi eşyalar parlar.
+func _tint(node: Node, r: int, amount: float) -> void:
+	var list: Array = []
+	_find_mats(node, list)
+	if r < 0:
+		for m in list:
+			m.albedo_color = Color.WHITE
+		return
+	var c := Items.rarity_color(r)
 	for m in list:
-		m.albedo_color = c
+		m.albedo_color = Color(1.0, 0.86, 0.38) if r == 4 else Color.WHITE.lerp(c, amount if r > 0 else 0.0)
 		if r >= 3:
-			glow.append([m, 0.7 if r == 4 else 0.3])
+			glow.append([m, 0.12 if r == 3 else 0.22, c])
+
+func _find_mats(n: Node, out: Array) -> void:
+	if n is MeshInstance3D:
+		for i in n.mesh.get_surface_count():
+			var m = n.get_surface_override_material(i)
+			if m is StandardMaterial3D:
+				out.append(m)
+	for ch in n.get_children():
+		_find_mats(ch, out)
 
 ## Giyilen eşyaları karakterin üstünde gösterir.
 func apply_gear() -> void:
 	if model == null:
 		return
 	glow.clear()
-	_paint(blade_mats, "silah", _weapon_default())
-	_paint(helmet_mats, "kask", Color("#9aa3ad"))
-	_paint(armor_mats, "zirh", Color("#8d949c"))
-	_paint(hand_mats, "eldiven", Color("#f2c79b"))
-	_paint(boot_mats, "ayakkabi", Color("#5a3a22"))
-	_paint([gem.material_override], "kolye", Color("#e8e8e8"))
-	helmet.visible = gear.has("kask")
-	class_hat.visible = not gear.has("kask")
-	armor.visible = gear.has("zirh")
-	gem.visible = gear.has("kolye")
+	var wr := maxi(0, _rar("silah"))
+	_build_weapons(wr)
+	for w in weapons:
+		_tint(w, wr, 0.3)
+	wpn_light.visible = wr == 4
+	wpn_light.light_color = Items.rarity_color(4)
+	# kask
+	var kr := _rar("kask")
+	if props.has("kask"):
+		props["kask"].visible = kr >= 0
+		_tint(props["kask"], kr, 0.3)
+	if props.has("sapka"):
+		_tint(props["sapka"], kr, 0.12)
+	if heads.has("hood"):
+		heads["hood"].visible = kr >= 0
+		heads["normal"].visible = kr < 0
+	# zırh: pelerin
+	var zr := _rar("zirh")
+	if props.has("pelerin"):
+		props["pelerin"].visible = zr >= 0
+		_tint(props["pelerin"], zr, 0.7)
 	_apply_glow()
 
 func _apply_glow() -> void:
@@ -469,45 +551,5 @@ func _apply_glow() -> void:
 	for g in glow:
 		var m: StandardMaterial3D = g[0]
 		m.emission_enabled = true
-		m.emission = m.albedo_color
+		m.emission = g[2]
 		m.emission_energy_multiplier = g[1]
-
-
-# --- parça yapıcılar ---
-func _pivot(parent: Node3D, pos: Vector3) -> Node3D:
-	var n := Node3D.new()
-	n.position = pos
-	parent.add_child(n)
-	return n
-
-func _mesh(parent: Node3D, mesh: Mesh, col: Color, pos: Vector3, scl := Vector3.ONE) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	var m := mat(col)
-	mats.append(m)
-	mi.material_override = m
-	mi.position = pos
-	mi.scale = scl
-	parent.add_child(mi)
-	return mi
-
-func _box(parent: Node3D, size: Vector3, col: Color, pos: Vector3) -> MeshInstance3D:
-	var b := BoxMesh.new()
-	b.size = size
-	return _mesh(parent, b, col, pos)
-
-func _cap(parent: Node3D, r: float, h: float, col: Color, pos: Vector3) -> MeshInstance3D:
-	var c := CapsuleMesh.new()
-	c.radius = r
-	c.height = h
-	c.radial_segments = 12
-	c.rings = 4
-	return _mesh(parent, c, col, pos)
-
-func _sph(parent: Node3D, r: float, col: Color, pos: Vector3, scl := Vector3.ONE) -> MeshInstance3D:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2.0
-	s.radial_segments = 16
-	s.rings = 8
-	return _mesh(parent, s, col, pos, scl)

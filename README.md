@@ -86,3 +86,11 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 
 ## Sıradaki adımlar
 - Ses ve müzik
+
+## Karakter görünüşleri (v2.0)
+- Karakterler artık hazır 3D modeller: **KayKit Adventurers** (Kay Lousberg, CC0 — ücretsiz, izin gerekmez). Lisans: `models/KAYKIT_LICENSE.txt`.
+- Savaşçı = şövalye, Büyücü = sivri şapkalı büyücü, Suikastçı = koyu-kızıl haydut, Destek = beyaz-altın cüppeli rahip.
+- Kız karakterler kız kafasıyla, erkekler erkek kafasıyla gelir.
+- **Nadirliğe göre silah şekli:** silahın nadirliği arttıkça elindeki eşya değişir (ör. Savaşçı: kılıç → kılıç+kalkan → balta+kalkan → arma kalkanı → iki elli efsanevi kılıç).
+- Kask giyince kask (Suikastçıda kapüşon), zırh giyince pelerin görünür; nadirlik rengine boyanır, efsanevi eşyalar altın renginde parlar.
+- Gerçek animasyonlar: koşma, sınıfa göre saldırı, dönme, atılma, büyü, ölüm, sevinç.
