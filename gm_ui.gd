@@ -94,9 +94,9 @@ func _ready() -> void:
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.custom_minimum_size = Vector2(500, 50)
 	right.add_child(info)
-	var close := _b("Kapat", Color("#3a4152"))
-	close.pressed.connect(game.close_gm)
-	right.add_child(close)
+	var bot := _grid(right)
+	_add(bot, "Komut yaz  /", Color("#5a2fb0"), func(): game.close_gm(); game.open_console())
+	_add(bot, "Kapat", Color("#3a4152"), game.close_gm)
 	refresh()
 
 

@@ -25,6 +25,7 @@ var expires_at := 0.0
 var last_push := 0.0          # son başarılı gönderim (unix saniye)
 var status := ""              # ekranda gösterilecek kısa durum yazısı
 var busy := false
+var ban_msg := ""             # hesap yasaklandıysa gösterilecek yazı
 
 var _pending := ""            # gönderilmeyi bekleyen kayıt
 var _push_t := 0.0
@@ -33,6 +34,8 @@ var _pushing := false
 
 func _ready() -> void:
 	_load_session()
+	if logged_in() and configured():
+		_check_ban()
 
 
 func configured() -> bool:
@@ -94,6 +97,10 @@ func _auth(path: String, uname: String, password: String, cb: Callable, is_new: 
 	if r["code"] == 200 and r["data"] is Dictionary and r["data"].has("access_token"):
 		username = uname
 		_take_session(r["data"])
+		if await _check_ban():
+			busy = false
+			cb.call(false, ban_msg)
+			return
 		status = "Giriş yapıldı"
 		changed.emit()
 		cb.call(true, "Hoş geldin, %s!" % uname)
@@ -271,3 +278,72 @@ func _load_session() -> void:
 	refresh_token = str(cf.get_value("h", "refresh", ""))
 	last_push = float(cf.get_value("h", "last_push", 0.0))
 	expires_at = 0.0   # ilk istekte yenilenir
+
+
+# ---------------- Ban (yasaklama) ----------------
+## Bu hesap banlı mı? Banlıysa çıkış yapar ve true döner.
+func _check_ban() -> bool:
+	var r := await _request("/rest/v1/bans?select=reason&username=eq." + username.uri_encode(), HTTPClient.METHOD_GET, null, true)
+	if r["code"] == 200 and r["data"] is Array and not r["data"].is_empty():
+		var why := str(r["data"][0].get("reason", ""))
+		ban_msg = "Bu hesap Game Master tarafından yasaklandı." + ("\nSebep: " + why if why != "" and why != "<null>" else "")
+		logout()
+		status = ban_msg
+		changed.emit()
+		return true
+	return false
+
+
+func _ok(r: Dictionary) -> bool:
+	return r["code"] >= 200 and r["code"] < 300
+
+func _err(r: Dictionary) -> String:
+	if r["code"] == 0:
+		return "İnternete bağlanılamadı."
+	if r["code"] == 404 or (r["data"] is Dictionary and str(r["data"].get("code", "")) == "42P01"):
+		return "Sunucuda ban tablosu yok: supabase_ban.sql çalıştırılmalı."
+	return "Sunucu hatası (%d)." % int(r["code"])
+
+
+## GM: oyuncuyu banlar. Döner: [başarılı mı, mesaj]
+func ban(uname: String, reason: String) -> Array:
+	uname = clean_name(uname)
+	if uname == GM_NAME:
+		return [false, "GM kendini banlayamaz."]
+	var body := {"username": uname, "reason": reason, "banned_by": username}
+	var r := await _request("/rest/v1/bans?on_conflict=username", HTTPClient.METHOD_POST, body, true,
+		["Prefer: resolution=merge-duplicates,return=minimal"])
+	return [true, "%s banlandı." % uname] if _ok(r) else [false, _err(r)]
+
+
+func unban(uname: String) -> Array:
+	uname = clean_name(uname)
+	var r := await _request("/rest/v1/bans?username=eq." + uname.uri_encode(), HTTPClient.METHOD_DELETE, null, true,
+		["Prefer: return=representation"])
+	if not _ok(r):
+		return [false, _err(r)]
+	if r["data"] is Array and r["data"].is_empty():
+		return [false, "%s zaten banlı değil." % uname]
+	return [true, "%s için ban kaldırıldı." % uname]
+
+
+## GM: banlı oyuncular [[ad, sebep], ...] ya da hata yazısı (String)
+func ban_list():
+	var r := await _request("/rest/v1/bans?select=username,reason&order=created_at.desc", HTTPClient.METHOD_GET, null, true)
+	if not _ok(r) or not (r["data"] is Array):
+		return _err(r)
+	var out := []
+	for row in r["data"]:
+		out.append([str(row.get("username", "")), str(row.get("reason", "")) if row.get("reason") != null else ""])
+	return out
+
+
+## GM: kayıtlı oyuncular [[ad, son kayıt], ...] ya da hata yazısı
+func players():
+	var r := await _request("/rest/v1/saves?select=username,updated_at&order=updated_at.desc&limit=50", HTTPClient.METHOD_GET, null, true)
+	if not _ok(r) or not (r["data"] is Array):
+		return _err(r)
+	var out := []
+	for row in r["data"]:
+		out.append([str(row.get("username", "")), str(row.get("updated_at", "")).left(16).replace("T", " ")])
+	return out

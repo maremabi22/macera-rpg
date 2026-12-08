@@ -143,6 +143,15 @@ func _ready() -> void:
 	gm_btn.pressed.connect(open_gm)
 	ui.add_child(gm_btn)
 	gm_btn.hide()
+	cmd_btn = _btn("/", Color("#5a2fb0"))
+	cmd_btn.add_theme_font_size_override("font_size", 30)
+	cmd_btn.pressed.connect(open_console)
+	ui.add_child(cmd_btn)
+	cmd_btn.hide()
+	console = GMConsole.new()
+	console.game = self
+	ui.add_child(console)
+	console.hide()
 	gm_ui = GMUI.new()
 	gm_ui.game = self
 	ui.add_child(gm_ui)
@@ -1854,6 +1863,13 @@ func _update_audio() -> void:
 	gm_btn.offset_top = 18.0
 	gm_btn.offset_bottom = 82.0
 	gm_btn.visible = in_game and hero != null and hero.gm and not ui_open and not dead
+	cmd_btn.anchor_left = 1.0
+	cmd_btn.anchor_right = 1.0
+	cmd_btn.offset_left = gm_btn.offset_left - 76.0
+	cmd_btn.offset_right = cmd_btn.offset_left + 68.0
+	cmd_btn.offset_top = 18.0
+	cmd_btn.offset_bottom = 82.0
+	cmd_btn.visible = gm_btn.visible
 	if not playing:
 		Ses.music("menu")
 		Ses.ambience("")
@@ -3417,6 +3433,8 @@ func _wing_event(m: Monster) -> void:
 # ---------------- Game Master ----------------
 var gm_btn: Button
 var gm_ui: GMUI
+var cmd_btn: Button
+var console: GMConsole
 
 ## "gamemaster" hesabıyla giriş yapıldıysa karakter GM olur.
 func update_gm() -> void:
@@ -3430,6 +3448,8 @@ func update_gm() -> void:
 			_burst(hero.position + Vector3(0, 1, 0), Color("#c98bff"), 50)
 	if not on and gm_ui.visible:
 		close_gm()
+	if not on and console.visible:
+		close_console()
 
 
 func open_gm() -> void:
@@ -3480,12 +3500,12 @@ func gm_refill() -> void:
 
 
 ## Her bölme için seviyene uygun efsanevi eşya (çantada yer kaldıkça). Kaç tane verildi?
-func gm_items() -> int:
+func gm_items(rarity := 4) -> int:
 	var n := 0
 	for slot in Items.SLOTS:
 		if hero.bag.size() >= Hero.BAG_SIZE:
 			break
-		hero.bag.append(Items.make(slot, hero.level, 4))
+		hero.bag.append(Items.make(slot, hero.level, rarity))
 		n += 1
 	update_bag_btn()
 	_save()
@@ -3499,14 +3519,15 @@ func gm_pets() -> void:
 
 
 ## Seçilen canavarı kahramanın önüne çağırır.
-func gm_summon(kind: String) -> void:
+func gm_summon(kind: String, i := 0) -> void:
 	var lv := maxi(1, hero.level)
 	if kind == "kral_sumuk":
 		lv = 8
 	elif kind == "kralice":
 		lv = 18
 	var fwd := Vector3(sin(hero.facing), 0, cos(hero.facing))
-	var m := _add_dungeon_mob(kind, lv, hero.position + fwd * 4.0, false)
+	var side := Vector3(fwd.z, 0, -fwd.x) * (float(i % 5) - 2.0) * 1.8 * float(mini(i, 1) if i < 5 else 1)
+	var m := _add_dungeon_mob(kind, lv, hero.position + fwd * (4.0 + 2.5 * float(i / 5)) + side, false)
 	m.rotation.y = hero.facing + PI
 	if m.is_boss and (boss == null or not is_instance_valid(boss) or not boss.is_alive()):
 		boss = m
@@ -3527,3 +3548,29 @@ func gm_clear() -> int:
 	_ring(hero.position, 14.0, Color("#c98bff"), 0.8)
 	Ses.play("teleport", -2.0)
 	return n
+
+
+func open_console() -> void:
+	if hero == null or not hero.gm or console.visible:
+		return
+	ui_open = true
+	_freeze_input()
+	console.open()
+
+
+func close_console() -> void:
+	console.hide()
+	console.edit.release_focus()
+	DisplayServer.virtual_keyboard_hide()
+	ui_open = false
+
+
+## Bulunduğun bölgede bir noktaya ışınlanır.
+func gm_teleport_point(p: Vector3) -> void:
+	_burst(hero.position + Vector3(0, 1, 0), Color("#c98bff"), 20)
+	hero.position = _fly_clamp(p) if hero.fly else resolve(p, 0.45)
+	cam.position = hero.position + CAM_OFF
+	if pet_node != null:
+		pet_node.position = hero.position + Vector3(-1.3, 0, 1.0)
+	_burst(hero.position + Vector3(0, 1, 0), Color("#c98bff"), 30)
+	Ses.play("teleport", -2.0)
