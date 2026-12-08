@@ -49,6 +49,18 @@ static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2
 		ci.draw_circle(sp, cr * 0.5, Color("#e8a91c"))
 		if not mini:
 			_label(ci, sp + Vector2(0, -cr - 8), "Tüccar", 18, Color("#ffd23f"))
+	# görev verenler ("!" yeni görev)
+	for n in game.npcs:
+		var np: Vector3 = n["pos"]
+		var sp: Vector2 = to_s.call(Vector2(np.x, np.z))
+		var mk: String = game.npc_mark(n["id"])
+		var cr := 6.0 if mini else 8.0
+		ci.draw_circle(sp, cr + 1.5, Color.BLACK)
+		ci.draw_circle(sp, cr, Color("#5b8cff"))
+		if mk == "!" or mk == "?!":
+			_label(ci, sp + Vector2(0, 7), "!", 20 if mini else 24, Color("#ffd23f"))
+		if not mini:
+			_label(ci, sp + Vector2(0, -cr - 8), Quests.NPC_NAMES[n["id"]], 18, Color("#cfe0ff"))
 	# geçit kapıları
 	for g in game.gates:
 		var gp: Vector2 = to_s.call(Vector2(g["pos"].x, g["pos"].z))

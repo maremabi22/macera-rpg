@@ -18,6 +18,8 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - `items.gd`: eşya üretme ve nadirlik
 - `classes.gd`: sınıflar, statlar ve yetenek listeleri
 - `shop.gd`: dükkân ekranı
+- `quests.gd`: görev listesi
+- `quest_ui.gd`: görev verenle konuşma penceresi
 - `item_slot.gd`: çantadaki tek kutucuk
 - `bag.gd`: çanta ekranı
 - `map_draw.gd`: harita çizimi (mini ve büyük harita)
@@ -65,5 +67,13 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Sat: çantadaki eşyalar; "Sıradanların hepsini sat" tuşu
 - Sol tarafta iksir ve parşömen tuşları (klavyede Q, E, R)
 
+## Görevler
+- Köyde Muhtar, ormandaki kampta Avcı görev verir; yeni görev varsa üstünde sarı "!" çıkar
+- 13 görevlik hikaye: tüccarla tanış, sümük avı, tavşan kürkü, mantar sporu, Sümük Kral,
+  taş kaplumbağalar, ormana yolculuk, kurtlar, örümcek ipeği, zehir bezesi, elitler, Örümcek Kraliçe, köye dönüş
+- Görev türleri: yaratık avlama, malzeme toplama, boss yenme, bölgeye gitme, biriyle konuşma
+- Muhtar ve Avcı ayrıca her zaman tekrarlanabilen av görevleri verir
+- Aktif görevler sol üstte, can kutusunun altında görünür
+
 ## Sıradaki adımlar
-- Evcil hayvan, görevler, ses ve müzik
+- Evcil hayvan, ses ve müzik

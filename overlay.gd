@@ -175,9 +175,26 @@ func _hud(h: Hero) -> void:
 	_text_c(Vector2(x + 170, y + 94), "Mana %d / %d" % [int(h.mana), int(h.max_mana())], 14, Color.WHITE)
 	_bar(Vector2(x + 18, y + 106), Vector2(304, 18), float(h.xp) / h.xp_need(), Color("#b98bff"))
 	_text_c(Vector2(x + 170, y + 121), "EXP %d / %d" % [h.xp, h.xp_need()], 14, Color.WHITE)
+	_quest_tracker(Vector2(x, y + 176))
 	draw_coin(self, Vector2(x + 30, y + 146), 9.0)
 	_text_l(Vector2(x + 46, y + 153), "%d altın" % h.gold, 18, GOLD)
 	_text_c(Vector2(size.x / 2, 36), game.ZONES[game.zone]["name"], 20, Color(1, 1, 1, 0.85))
+
+
+## Sol tarafta aktif görevler.
+func _quest_tracker(pos: Vector2) -> void:
+	var lines: Array = game.quest_lines()
+	if lines.is_empty():
+		return
+	var h := 12.0 + lines.size() * 24.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.09, 0.14, 0.6)
+	sb.set_corner_radius_all(12)
+	sb.draw(get_canvas_item(), Rect2(pos, Vector2(340, h)))
+	var yy := pos.y + 26.0
+	for ln in lines:
+		_text_l(Vector2(pos.x + 14, yy), ln[0], 17, ln[1])
+		yy += 24.0
 
 
 func _controls() -> void:

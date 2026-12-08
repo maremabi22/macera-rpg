@@ -36,6 +36,12 @@ var shop_ui: ShopUI
 var shop_btn: Button
 var stock: Array = []
 var stock_lvl := -1
+# görevler
+var qs := {"story": 0, "active": false, "prog": 0, "rep": {}, "rep_prog": 0}
+var npcs: Array = []         # {"id", "pos", "mark"}
+var talk_btn: Button
+var quest_ui: QuestUI
+var pending_hunt := {}
 var dash_t := 0.0
 var dash_dir := Vector3.FORWARD
 var dash_hit: Array = []
@@ -121,6 +127,23 @@ func _ready() -> void:
 	shop_btn.pressed.connect(open_shop)
 	ui.add_child(shop_btn)
 	shop_btn.hide()
+	quest_ui = QuestUI.new()
+	quest_ui.game = self
+	ui.add_child(quest_ui)
+	quest_ui.hide()
+	talk_btn = _btn("Konuş", Color("#c9a24a"))
+	talk_btn.anchor_left = 0.5
+	talk_btn.anchor_right = 0.5
+	talk_btn.anchor_top = 1.0
+	talk_btn.anchor_bottom = 1.0
+	talk_btn.offset_left = -110
+	talk_btn.offset_right = 110
+	talk_btn.offset_top = -190
+	talk_btn.offset_bottom = -120
+	talk_btn.add_theme_font_size_override("font_size", 28)
+	talk_btn.pressed.connect(open_talk)
+	ui.add_child(talk_btn)
+	talk_btn.hide()
 	map_ui = MapUI.new()
 	map_ui.game = self
 	ui.add_child(map_ui)
@@ -239,6 +262,7 @@ func _load_zone(z: String) -> void:
 	gates.clear()
 	map_houses.clear()
 	merchants.clear()
+	npcs.clear()
 	walk.clear()
 	telegraphs.clear()    # düğümleri world ile birlikte silindi
 	projectiles.clear()
@@ -257,6 +281,7 @@ func _load_zone(z: String) -> void:
 		_build_cayir()
 		_spawn_monsters()
 	_update_hero_light()
+	_update_npc_marks()
 
 
 ## Zindanda kahramanın etrafını aydınlatan ışık.
@@ -349,6 +374,7 @@ func _build_cayir() -> void:
 	_inst(_disc(0.85), Color("#3f8fd8"), Vector3(4, 0.92, -3))
 	_add_obstacle(Vector2(4, -3), 1.1)
 	_merchant(Vector3(-5.0, 0, -4.5), 0.5)
+	_npc("muhtar", Vector3(4.5, 0, -8.0), -0.5)
 	_gate(Vector3(sin(north), 0, cos(north)) * 112.0, north, "orman")
 	_gate(Vector3(sin(east), 0, cos(east)) * 58.0, east, "magara", "cave")
 	_build_nature()
@@ -370,6 +396,7 @@ func _build_orman() -> void:
 	_gate(Vector3(sin(PI * 0.75), 0, cos(PI * 0.75)) * 62.0, PI * 0.75, "yuva", "cave")
 	_campfire(Vector3(-101, 0, -3.5))
 	_merchant(Vector3(-96.5, 0, -5.5), -0.4)
+	_npc("avci", Vector3(-105.0, 0, -5.0), 0.55)
 	_build_forest()
 
 
@@ -595,6 +622,270 @@ func _merchant(pos: Vector3, rot: float) -> void:
 		var ww := g.transform * Vector3(sx * 1.1, 0, 0.3)
 		_add_obstacle(Vector2(ww.x, ww.z), 0.8)
 	merchants.append(g.transform * Vector3(0, 0, 1.6))
+
+
+## Görev veren kişi (Muhtar ya da Avcı).
+func _npc(id: String, pos: Vector3, rot: float) -> void:
+	var g := Node3D.new()
+	g.position = pos
+	g.rotation.y = rot
+	world.add_child(g)
+	var robe := Color("#3b5ba8") if id == "muhtar" else Color("#4f6b35")
+	var legs := CylinderMesh.new()
+	legs.top_radius = 0.26
+	legs.bottom_radius = 0.36
+	legs.height = 1.0
+	_inst(legs, robe.darkened(0.2), Vector3(0, 0.5, 0), g)
+	_inst(_box(Vector3(0.52, 0.62, 0.32)), robe, Vector3(0, 1.3, 0), g)
+	_inst(_box(Vector3(0.55, 0.08, 0.34)), Color("#6b4423"), Vector3(0, 1.02, 0), g)
+	for sx in [-1.0, 1.0]:
+		var arm := _inst(_box(Vector3(0.15, 0.55, 0.15)), robe, Vector3(0.34 * sx, 1.28, 0), g)
+		arm.rotation.z = 0.12 * sx
+	var head := SphereMesh.new()
+	head.radius = 0.24
+	head.height = 0.48
+	_inst(head, Color("#f2c79b"), Vector3(0, 1.86, 0), g)
+	for sx in [-0.08, 0.08]:
+		var e := SphereMesh.new()
+		e.radius = 0.035
+		e.height = 0.07
+		_inst(e, Color("#1a1a1a"), Vector3(sx, 1.9, 0.22), g)
+	if id == "muhtar":
+		# beyaz sakal, şapka, baston
+		var beard := SphereMesh.new()
+		beard.radius = 0.2
+		beard.height = 0.4
+		_inst(beard, Color("#ececec"), Vector3(0, 1.7, 0.12), g).scale = Vector3(1, 1.2, 0.7)
+		var hat := CylinderMesh.new()
+		hat.top_radius = 0.2
+		hat.bottom_radius = 0.22
+		hat.height = 0.22
+		_inst(hat, Color("#7a2a2a"), Vector3(0, 2.1, 0), g)
+		var cane := CylinderMesh.new()
+		cane.top_radius = 0.04
+		cane.bottom_radius = 0.04
+		cane.height = 1.5
+		_inst(cane, Color("#6b4423"), Vector3(0.5, 0.75, 0.15), g)
+	else:
+		# kapüşon ve sırtta yay
+		var hood := SphereMesh.new()
+		hood.radius = 0.27
+		hood.height = 0.54
+		_inst(hood, robe.darkened(0.25), Vector3(0, 1.93, -0.07), g).scale = Vector3(1, 0.9, 1)
+		var bow := TorusMesh.new()
+		bow.inner_radius = 0.5
+		bow.outer_radius = 0.56
+		var b := _inst(bow, Color("#8a5a2b"), Vector3(0, 1.3, -0.25), g)
+		b.rotation = Vector3(0, 0, PI / 2)
+		b.scale = Vector3(1, 1, 0.5)
+	var lbl := Label3D.new()
+	lbl.text = Quests.NPC_NAMES[id]
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 56
+	lbl.outline_size = 14
+	lbl.pixel_size = 0.0075
+	lbl.modulate = Color("#ffe9a8")
+	lbl.position = Vector3(0, 2.6, 0)
+	g.add_child(lbl)
+	var mark := Label3D.new()
+	mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	mark.font_size = 150
+	mark.outline_size = 24
+	mark.pixel_size = 0.0075
+	mark.position = Vector3(0, 3.35, 0)
+	g.add_child(mark)
+	_add_obstacle(Vector2(pos.x, pos.z), 0.6)
+	npcs.append({"id": id, "pos": pos, "mark": mark})
+
+
+func near_npc() -> String:
+	for n in npcs:
+		var p: Vector3 = n["pos"]
+		if Vector2(hero.position.x - p.x, hero.position.z - p.z).length() < 3.0:
+			return n["id"]
+	return ""
+
+
+func story_quest() -> Dictionary:
+	return Quests.STORY[int(qs["story"])] if int(qs["story"]) < Quests.STORY.size() else {}
+
+
+## NPC'nin üstündeki işaret: sarı "!" yeni görev, gri "?" görev sürüyor.
+func npc_mark(id: String) -> String:
+	var st := story_quest()
+	if st.is_empty():
+		return ""
+	if qs["active"]:
+		if st["type"] == "talk" and st["target"] == id:
+			return "?!"
+		return "?" if st["giver"] == id else ""
+	if st["giver"] == id:
+		return "!" if hero == null or hero.level >= int(st["lvl"]) else "!-"
+	return ""
+
+
+func _update_npc_marks() -> void:
+	for n in npcs:
+		var m := npc_mark(n["id"])
+		var lb: Label3D = n["mark"]
+		lb.visible = m != ""
+		lb.text = "?" if m.begins_with("?") else "!"
+		lb.modulate = Color("#ffd23f") if m == "!" or m == "?!" else Color("#b8bcc4")
+
+
+func open_talk() -> void:
+	var id := near_npc()
+	if id == "" or dead or ui_open:
+		return
+	ui_open = true
+	_freeze_input()
+	bag_btn.hide()
+	talk_btn.hide()
+	# "biriyle konuş" görevi
+	var st := story_quest()
+	if qs["active"] and st["type"] == "talk" and st["target"] == id:
+		_complete_story()
+	_show_talk(id)
+
+
+func _show_talk(id: String) -> void:
+	var st := story_quest()
+	var t := ""
+	var btns: Array = []
+	if not st.is_empty() and st["giver"] == id:
+		if qs["active"]:
+			t += "[b]%s[/b]\n%s\n[color=#9aa3ad]Bitirince ödülün hemen verilir.[/color]" % [st["title"], Quests.goal_text(st, int(qs["prog"]))]
+		elif hero.level >= int(st["lvl"]):
+			t += "[b]%s[/b]\n%s\n\n[color=#ffd23f]Ödül: %s[/color]" % [st["title"], st["text"], Quests.reward_text(st["reward"])]
+			btns.append(["Görevi kabul et", Color("#4cc26b"), _accept_story])
+		else:
+			t += "Sana bir görevim var ama önce biraz güçlenmelisin.\n[color=#ff9a2e]Gerekli seviye: %d[/color]" % int(st["lvl"])
+	elif st.is_empty():
+		t += Quests.STORY_END
+	else:
+		t += "Köyümüz senin sayende daha güvenli." if id == "muhtar" else "Ormanda dikkatli ol, kahraman."
+	# av görevi
+	t += "\n\n"
+	var hz := "cayir" if id == "muhtar" else "orman"
+	if qs["rep"].is_empty():
+		pending_hunt = Quests.make_hunt(hz, hero.level)
+		t += "[b]Av görevi:[/b] %d %s  ·  [color=#ffd23f]%s[/color]" % [int(pending_hunt["count"]), Monster.NAMES[pending_hunt["target"]], Quests.reward_text(pending_hunt["reward"])]
+		btns.append(["Av görevini al", Color("#3a8ee6"), _accept_hunt])
+	else:
+		t += "[b]Av görevin:[/b] %s" % Quests.goal_text(qs["rep"], int(qs["rep_prog"]))
+		btns.append(["Avı bırak", Color("#8a3a3a"), _drop_hunt.bind(id)])
+	btns.append(["Kapat", Color("#3a4152"), close_talk])
+	quest_ui.set_content(Quests.NPC_NAMES[id], t, btns)
+	quest_ui.show()
+
+
+func close_talk() -> void:
+	quest_ui.hide()
+	ui_open = false
+	bag_btn.show()
+	_save()
+
+
+func _accept_story() -> void:
+	var st := story_quest()
+	qs["active"] = true
+	qs["prog"] = 0
+	overlay.notify("Yeni görev: %s" % st["title"], GOLD)
+	close_talk()
+	_update_npc_marks()
+
+
+func _accept_hunt() -> void:
+	qs["rep"] = pending_hunt
+	qs["rep_prog"] = 0
+	overlay.notify("Av görevi: %s" % pending_hunt["goal"], Color("#7cc4ff"))
+	close_talk()
+
+
+func _drop_hunt(id: String) -> void:
+	qs["rep"] = {}
+	qs["rep_prog"] = 0
+	_show_talk(id)
+
+
+## Bir olay görevleri ilerletir: kill (yaratık), visit (bölge), talk (kişi).
+func quest_event(kind: String, m: Monster = null, target := "") -> void:
+	var st := story_quest()
+	if qs["active"] and not st.is_empty():
+		var t: String = st["type"]
+		var done := false
+		if kind == "kill" and m != null:
+			if t == "kill" and (st["target"] == m.kind or (st["target"] == "elite" and m.elite)):
+				qs["prog"] += 1
+				done = true
+			elif t == "boss" and st["target"] == m.kind:
+				qs["prog"] = 1
+				done = true
+			elif t == "collect" and st["target"] == m.kind and randf() < 0.55:
+				qs["prog"] += 1
+				overlay.pop_text(m.position + Vector3(0, m.top_h() + 1.6, 0), "+1 %s" % st["item"], Color("#7dff9a"), false)
+				done = true
+		elif (kind == "visit" or kind == "talk") and t == kind and st["target"] == target:
+			qs["prog"] = 1
+			done = true
+		if done:
+			if int(qs["prog"]) >= int(st["count"]):
+				_complete_story()
+			elif t != "boss":
+				overlay.notify(Quests.goal_text(st, int(qs["prog"])), Color(1, 1, 1, 0.85))
+	if kind == "kill" and m != null and not qs["rep"].is_empty() and qs["rep"]["target"] == m.kind:
+		qs["rep_prog"] += 1
+		if int(qs["rep_prog"]) >= int(qs["rep"]["count"]):
+			var r: Dictionary = qs["rep"]["reward"]
+			overlay.banner("AV TAMAMLANDI!", "%s  ·  %s" % [qs["rep"]["title"], Quests.reward_text(r)], Color("#7cc4ff"))
+			qs["rep"] = {}
+			qs["rep_prog"] = 0
+			_give_reward(r)
+
+
+func _complete_story() -> void:
+	var st := story_quest()
+	qs["story"] = int(qs["story"]) + 1
+	qs["active"] = false
+	qs["prog"] = 0
+	overlay.banner("GÖREV TAMAMLANDI!", "%s  ·  %s" % [st["title"], Quests.reward_text(st["reward"])], GOLD)
+	_burst(hero.position + Vector3(0, 1.2, 0), GOLD, 40)
+	_give_reward(st["reward"])
+	var nx := story_quest()
+	if not nx.is_empty():
+		overlay.notify("Sıradaki görev: %s seni bekliyor" % Quests.NPC_NAMES[nx["giver"]], GOLD)
+	_update_npc_marks()
+	_save()
+
+
+func _give_reward(r: Dictionary) -> void:
+	hero.gold += int(r.get("gold", 0))
+	for p in ["can", "mana", "parsomen"]:
+		if r.has(p):
+			hero.potions[p] = int(hero.potions.get(p, 0)) + int(r[p])
+	if r.has("item"):
+		var it := Items.make(Items.SLOTS.pick_random(), hero.level, int(r["item"]))
+		if hero.bag.size() < Hero.BAG_SIZE:
+			hero.bag.append(it)
+			_announce_item(it, hero.position)
+		else:
+			_spawn_loot(resolve(hero.position + Vector3(1.2, 0, 0), 0.3), it)
+		update_bag_btn()
+	add_xp(int(r.get("xp", 0)))
+
+
+## Ekrandaki görev takip yazıları: [yazı, renk]
+func quest_lines() -> Array:
+	var out: Array = []
+	var st := story_quest()
+	if qs["active"] and not st.is_empty():
+		out.append(["★ " + str(st["title"]), GOLD])
+		out.append(["   " + Quests.goal_text(st, int(qs["prog"])), Color.WHITE])
+	elif not st.is_empty() and hero.level >= int(st["lvl"]):
+		out.append(["★ Yeni görev: %s" % Quests.NPC_NAMES[st["giver"]], Color(1, 0.82, 0.25, 0.8)])
+	if not qs["rep"].is_empty():
+		out.append(["⟳ " + Quests.goal_text(qs["rep"], int(qs["rep_prog"])), Color("#7cc4ff")])
+	return out
 
 
 func near_merchant() -> bool:
@@ -1125,6 +1416,7 @@ func _travel(to: String) -> void:
 	cam.position = hero.position + CAM_OFF
 	gate_cd = 2.0
 	overlay.show_region(ZONES[to]["name"], ZONES[to]["sub"])
+	quest_event("visit", null, to)
 	_save()
 	var tw2 := create_tween()
 	tw2.tween_property(fade_rect, "color:a", 0.0, 0.45)
@@ -1151,6 +1443,7 @@ func _process(dt: float) -> void:
 	_update_telegraphs(dt)
 	potion_cd = maxf(0.0, potion_cd - dt)
 	shop_btn.visible = not dead and near_merchant()
+	talk_btn.visible = not dead and not shop_btn.visible and near_npc() != ""
 	_update_projectiles(dt)
 	_update_strikes(dt)
 	for m in monsters:
@@ -1590,7 +1883,13 @@ func _monster_killed(m: Monster) -> void:
 	if m.is_boss:
 		overlay.banner("BOSS YENİLDİ!", "%s yenildi  ·  çıkış kapısı açıldı" % m.display_name, Color("#ff9a2e"))
 		shake = 0.5
-		_gate(Vector3(m.home.x, 0, m.home.z + 6.0), 0.0, str(ZONES[zone]["parent"]), "pad")
+		if is_dungeon():
+			_gate(Vector3(m.home.x, 0, m.home.z + 6.0), 0.0, str(ZONES[zone]["parent"]), "pad")
+	add_xp(gain)
+	quest_event("kill", m)
+
+
+func add_xp(gain: int) -> void:
 	hero.xp += gain
 	var up := false
 	while hero.xp >= hero.xp_need():
@@ -1606,6 +1905,7 @@ func _monster_killed(m: Monster) -> void:
 			if int(sk["lvl"]) == hero.level:
 				overlay.notify("Yeni yetenek açıldı: %s" % sk["name"], GOLD)
 		update_bag_btn()
+		_update_npc_marks()
 		_burst(hero.position + Vector3(0, 1, 0), GOLD, 50)
 		_save()
 
@@ -1734,6 +2034,8 @@ func open_shop() -> void:
 	_freeze_input()
 	bag_btn.hide()
 	shop_btn.hide()
+	if zone == "cayir":
+		quest_event("talk", null, "tuccar")
 	shop_ui.open()
 
 
@@ -2166,6 +2468,7 @@ func _start_new() -> void:
 	if nm == "":
 		nm = "Kahraman"
 	Items.weapon_cls = sel_class
+	qs = {"story": 0, "active": false, "prog": 0, "rep": {}, "rep_prog": 0}
 	_begin(sel_gender, nm, 1, 0, [], {"silah": Items.make("silah", 1, 0)}, "cayir", {})
 
 
@@ -2177,6 +2480,10 @@ func _continue() -> void:
 		saved.get("bag", []), saved.get("gear", {}), str(saved.get("zone", "cayir")), saved.get("points", {}))
 	hero.gold = int(saved.get("gold", 0))
 	hero.potions = saved.get("potions", hero.potions).duplicate()
+	var sq: Dictionary = saved.get("quests", {})
+	for k in sq:
+		qs[k] = sq[k]
+	_update_npc_marks()
 	_save()
 
 
@@ -2216,6 +2523,7 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	bag_btn.show()
 	update_bag_btn()
 	overlay.show_region(ZONES[zone]["name"], ZONES[zone]["sub"])
+	_update_npc_marks()
 	_save()
 
 
@@ -2234,6 +2542,7 @@ func _load() -> void:
 			"cls": cf.get_value("k", "cls", "savasci"),  # eski kayıtlar Savaşçı olur
 			"points": cf.get_value("k", "points", {}),
 			"gold": cf.get_value("k", "gold", 0),
+			"quests": cf.get_value("k", "quests", {}),
 			"potions": cf.get_value("k", "potions", {"can": 2, "mana": 1, "parsomen": 0}),
 		}
 
@@ -2252,6 +2561,7 @@ func _save() -> void:
 	cf.set_value("k", "cls", hero.cls)
 	cf.set_value("k", "points", hero.points)
 	cf.set_value("k", "gold", hero.gold)
+	cf.set_value("k", "quests", qs)
 	cf.set_value("k", "potions", hero.potions)
 	cf.save(SAVE_PATH)
 
