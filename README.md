@@ -177,3 +177,9 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
   - Orman: mor ve mavi Ruh Ağaçları (ışıltılı benekler, sarkan ışık sarmaşıkları), dev ışıklı mantar ağacı, koyu spiral çam ve kuru ağaçlar.
 - **Kristal Tilki** artık zıplamıyor, bacaklarıyla tırıs yürüyor.
 - Yeni dosyalar: `magic_trees.gd`, `magic_tree.gdshader`. Kale modelleri: KayKit Medieval Hexagon Pack (CC0).
+
+## v3.5 – Skill bar ve efektler
+- Skill butonlarında hazırken dönen aura, dolan bekleme halkası, son 3 saniyede ondalıklı sayaç, hazır olunca parlama.
+- 12 skill simgesi yeniden çizildi.
+- Skill efektleri: parlayan kıvılcımlar, şok dalgaları, ışık sütunları, buz dikenleri, yer çatlakları, duman (fx.gd).
+- Skill'ler canavara değince vuruş efekti; meteor çarpınca nova.
