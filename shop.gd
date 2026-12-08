@@ -9,6 +9,7 @@ var hero: Hero
 var gold_lbl: Label
 var tab_buy: Button
 var tab_sell: Button
+var tab_pet: Button
 var buy_box: VBoxContainer
 var sell_box: VBoxContainer
 var buy_list: VBoxContainer
@@ -58,9 +59,11 @@ func _ready() -> void:
 	vb.add_child(tabs)
 	tab_buy = game._btn("Satın al")
 	tab_sell = game._btn("Sat")
-	for b in [tab_buy, tab_sell]:
-		b.custom_minimum_size = Vector2(200, 52)
+	tab_pet = game._btn("Evcil Hayvan")
+	for b in [tab_buy, tab_sell, tab_pet]:
+		b.custom_minimum_size = Vector2(190, 52)
 		tabs.add_child(b)
+	tab_pet.pressed.connect(_show_tab.bind("pet"))
 	tab_buy.pressed.connect(_show_tab.bind("buy"))
 	tab_sell.pressed.connect(_show_tab.bind("sell"))
 	msg_lbl = _lbl("", 18, Color(1, 1, 1, 0.8))
@@ -126,7 +129,8 @@ func _show_tab(tb: String) -> void:
 	cur_tab = tb
 	game._paint_btn(tab_buy, game.GOLD if tb == "buy" else Color("#3a4152"))
 	game._paint_btn(tab_sell, game.GOLD if tb == "sell" else Color("#3a4152"))
-	buy_box.visible = tb == "buy"
+	game._paint_btn(tab_pet, game.GOLD if tb == "pet" else Color("#3a4152"))
+	buy_box.visible = tb == "buy" or tb == "pet"
 	sell_box.visible = tb == "sell"
 	refresh()
 
@@ -135,6 +139,8 @@ func refresh() -> void:
 	gold_lbl.text = "Altın: %d" % hero.gold
 	if cur_tab == "buy":
 		_fill_buy()
+	elif cur_tab == "pet":
+		_fill_pets()
 	else:
 		_fill_sell()
 	game.update_bag_btn()
@@ -229,6 +235,77 @@ func _buy_item(i: int) -> void:
 	stock.remove_at(i)
 	_msg("%s çantana kondu" % it["name"], Items.rarity_color(int(it["rarity"])))
 	game._save()
+	refresh()
+
+
+# ---------------- Evcil hayvan ----------------
+func _fill_pets() -> void:
+	for c in buy_list.get_children():
+		c.queue_free()
+	for k in Pet.LIST:
+		var d: Dictionary = Pet.DATA[k]
+		var row := _row()
+		var ic := Control.new()
+		ic.custom_minimum_size = Vector2(64, 64)
+		ic.draw.connect(_pet_icon.bind(ic, k))
+		row.add_child(ic)
+		var owned: bool = hero.pets.has(k)
+		var info := "%s  ·  %s" % [d["name"], d["role"]]
+		if owned:
+			var pd: Dictionary = hero.pets[k]
+			info += "   (Sv. %d)" % int(pd["lvl"])
+		var txt := _lbl("%s\n%s" % [info, d["desc"]], 17, Color.WHITE)
+		txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		txt.custom_minimum_size = Vector2(520, 0)
+		txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(txt)
+		var b: Button
+		if owned and hero.pet == k:
+			b = game._btn("Yanında", Color("#3a8ee6"))
+			b.pressed.connect(_pet_toggle.bind(""))
+		elif owned:
+			b = game._btn("Yanına al", Color("#4cc26b"))
+			b.pressed.connect(_pet_toggle.bind(k))
+		elif hero.level < int(d["lvl"]):
+			b = game._btn("Sv. %d" % int(d["lvl"]), Color("#555a66"))
+		else:
+			b = game._btn("%d altın" % int(d["price"]), Color("#4cc26b") if hero.gold >= int(d["price"]) else Color("#555a66"))
+			b.pressed.connect(_buy_pet.bind(k))
+		b.custom_minimum_size = Vector2(150, 56)
+		row.add_child(b)
+	var hint := _lbl("Evcil hayvanın da sen yaratık yendikçe seviye atlar (en fazla senin seviyen kadar).\n\"Yanında\" tuşuna basarsan onu eve gönderirsin.", 16, Color(1, 1, 1, 0.6))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(800, 0)
+	buy_list.add_child(hint)
+
+
+func _pet_icon(c: Control, k: String) -> void:
+	var col: Color = Pet.DATA[k]["col"]
+	var ctr := Vector2(32, 34)
+	c.draw_circle(ctr, 26, col.darkened(0.55))
+	c.draw_circle(ctr + Vector2(0, 4), 16, col)
+	c.draw_circle(ctr + Vector2(0, -12), 11, col)
+	for sx in [-1.0, 1.0]:
+		c.draw_circle(ctr + Vector2(4 * sx, -13), 2.5, Color("#1a1a1a"))
+		if k == "kedi":
+			c.draw_colored_polygon(PackedVector2Array([ctr + Vector2(9 * sx, -26), ctr + Vector2(3 * sx, -20), ctr + Vector2(11 * sx, -16)]), col)
+		elif k != "kedi":
+			c.draw_line(ctr + Vector2(12 * sx, 2), ctr + Vector2(26 * sx, -8), col.lightened(0.3) if k != "ejderha" else Color("#c84a3a"), 5)
+
+
+func _buy_pet(k: String) -> void:
+	var d: Dictionary = Pet.DATA[k]
+	if hero.gold < int(d["price"]):
+		_msg("Altının yetmiyor!", Color("#ff6b6b"))
+		return
+	if game.buy_pet(k):
+		_msg("%s artık senin!" % d["name"], Color("#7dff9a"))
+	refresh()
+
+
+func _pet_toggle(k: String) -> void:
+	game.set_pet(k)
+	_msg("Evcil hayvan eve gönderildi" if k == "" else "%s yanında" % Pet.DATA[k]["name"], Color("#9fe0ff"))
 	refresh()
 
 

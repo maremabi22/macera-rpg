@@ -42,6 +42,7 @@ var npcs: Array = []         # {"id", "pos", "mark"}
 var talk_btn: Button
 var quest_ui: QuestUI
 var pending_hunt := {}
+var pet_node: Pet
 var dash_t := 0.0
 var dash_dir := Vector3.FORWARD
 var dash_hit: Array = []
@@ -256,6 +257,8 @@ func _load_zone(z: String) -> void:
 	if world != null:
 		world.free()
 	monsters.clear()
+	for L in loots:
+		L["node"].queue_free()   # yerdeki eşyalar bölgeyle birlikte kaybolur
 	loots.clear()
 	grid.clear()
 	fade_mats.clear()
@@ -1415,6 +1418,8 @@ func _travel(to: String) -> void:
 	hero.facing = atan2(-hero.position.x, -hero.position.z)
 	cam.position = hero.position + CAM_OFF
 	gate_cd = 2.0
+	if pet_node != null:
+		pet_node.position = hero.position + Vector3(-1.3, 0, 1.0)
 	overlay.show_region(ZONES[to]["name"], ZONES[to]["sub"])
 	quest_event("visit", null, to)
 	_save()
@@ -1448,6 +1453,8 @@ func _process(dt: float) -> void:
 	_update_strikes(dt)
 	for m in monsters:
 		m.tick(dt, hero, self)
+	if pet_node != null and not dead:
+		pet_node.tick(dt, self)
 	cam.position = cam.position.lerp(hero.position + CAM_OFF, minf(1.0, dt * 6.0))
 	if shake > 0.0:
 		shake -= dt
@@ -1714,7 +1721,7 @@ func _heal(v: float) -> void:
 
 # ---------------- Uçan büyüler ----------------
 ## aoe > 0 ise çarpınca o yarıçapta patlar. heal: vuruşta canın yüzde kaçı iyileşir. target: takip edilen yaratık.
-func _shoot(from: Vector3, dir: Vector3, target: Monster, spd: float, rng: float, mult: float, col: Color, aoe := 0.0, heal := 0.0, sz := 0.2) -> void:
+func _shoot(from: Vector3, dir: Vector3, target: Monster, spd: float, rng: float, mult: float, col: Color, aoe := 0.0, heal := 0.0, sz := 0.2, pet_dmg := 0.0) -> void:
 	var sm := SphereMesh.new()
 	sm.radius = sz
 	sm.height = sz * 2.0
@@ -1731,7 +1738,7 @@ func _shoot(from: Vector3, dir: Vector3, target: Monster, spd: float, rng: float
 	lt.light_energy = 0.8
 	lt.omni_range = 3.0
 	mi.add_child(lt)
-	projectiles.append({"node": mi, "dir": dir.normalized(), "t": target, "spd": spd, "left": rng, "mult": mult, "col": col, "aoe": aoe, "heal": heal})
+	projectiles.append({"node": mi, "dir": dir.normalized(), "t": target, "spd": spd, "left": rng, "mult": mult, "col": col, "aoe": aoe, "heal": heal, "pet": pet_dmg})
 
 
 func _update_projectiles(dt: float) -> void:
@@ -1759,7 +1766,12 @@ func _update_projectiles(dt: float) -> void:
 			var c := Vector3(nd.position.x, 0, nd.position.z)
 			_ring(c, p["aoe"], p["col"], 0.35)
 			_burst(nd.position, p["col"], 24)
-			_area_damage(c, p["aoe"], p["mult"], 0.0)
+			if float(p["pet"]) > 0.0:
+				for m in monsters.duplicate():
+					if m.is_alive() and Vector2(m.position.x - c.x, m.position.z - c.z).length() < float(p["aoe"]) + m.radius:
+						pet_hit(m, p["pet"])
+			else:
+				_area_damage(c, p["aoe"], p["mult"], 0.0)
 		elif hit != null:
 			_burst(nd.position, p["col"], 8)
 			_hit_monster(hit, p["mult"])
@@ -1886,6 +1898,7 @@ func _monster_killed(m: Monster) -> void:
 		if is_dungeon():
 			_gate(Vector3(m.home.x, 0, m.home.z + 6.0), 0.0, str(ZONES[zone]["parent"]), "pad")
 	add_xp(gain)
+	pet_gain(gain)
 	quest_event("kill", m)
 
 
@@ -1976,16 +1989,94 @@ func _update_loot(dt: float) -> void:
 		dv.y = 0.0
 		if dead or dv.length() > 1.3:
 			continue
-		if hero.bag.size() >= Hero.BAG_SIZE:
-			if full_msg_t <= 0.0:
-				overlay.notify("Çanta dolu! Bir eşya giy ya da at.", Color("#ff6b6b"))
-				full_msg_t = 3.0
-			continue
-		hero.bag.append(L["item"])
-		_announce_item(L["item"], nd.position)
-		nd.queue_free()
-		loots.remove_at(i)
-		update_bag_btn()
+		pick_loot(L)
+
+
+## Yerdeki eşyayı çantaya koyar (kahraman ya da baykuş toplar).
+func pick_loot(L: Dictionary) -> void:
+	if not loots.has(L):
+		return
+	if hero.bag.size() >= Hero.BAG_SIZE:
+		if full_msg_t <= 0.0:
+			overlay.notify("Çanta dolu! Bir eşya giy ya da at.", Color("#ff6b6b"))
+			full_msg_t = 3.0
+		return
+	var nd: Node3D = L["node"]
+	hero.bag.append(L["item"])
+	_announce_item(L["item"], nd.position)
+	nd.queue_free()
+	loots.erase(L)
+	update_bag_btn()
+
+
+# ---------------- Evcil hayvan ----------------
+## Yanındaki evcil hayvanı oluşturur (ya da kaldırır).
+func spawn_pet() -> void:
+	if pet_node != null:
+		pet_node.queue_free()
+		pet_node = null
+	if hero == null or hero.pet == "" or not hero.pets.has(hero.pet):
+		return
+	pet_node = Pet.new()
+	pet_node.setup(hero.pet, int(hero.pets[hero.pet]["lvl"]))
+	add_child(pet_node)
+	pet_node.position = hero.position + Vector3(-1.3, 0, 1.0)
+
+
+func buy_pet(k: String) -> bool:
+	var d: Dictionary = Pet.DATA[k]
+	if hero.pets.has(k) or hero.gold < int(d["price"]) or hero.level < int(d["lvl"]):
+		return false
+	hero.gold -= int(d["price"])
+	hero.pets[k] = {"lvl": 1, "xp": 0}
+	set_pet(k)
+	return true
+
+
+func set_pet(k: String) -> void:
+	hero.pet = k
+	spawn_pet()
+	if k != "":
+		_burst(pet_node.position + Vector3(0, 1, 0), Pet.DATA[k]["col"], 24)
+	_save()
+
+
+## Evcil hayvan yaratığa vurur (kendi gücüyle).
+func pet_hit(m: Monster, base: float) -> void:
+	if not is_instance_valid(m) or not m.is_alive():
+		return
+	var dmg := base * randf_range(0.85, 1.15)
+	overlay.pop_text(m.position + Vector3(0, m.top_h(), 0), str(int(dmg)), Color("#9fe0ff"), false)
+	if m.take_damage(dmg, pet_node.position if pet_node != null else hero.position):
+		_monster_killed(m)
+
+
+func pet_fireball(from: Vector3, t: Monster, dmg: float) -> void:
+	var d := (t.position - from)
+	d.y = 0.0
+	_shoot(from, d.normalized(), t, 13.0, 12.0, 0.0, Color("#ff7a2a"), 1.8, 0.0, 0.26, dmg)
+
+
+func pet_heal(v: float, from: Vector3) -> void:
+	_heal(v)
+	_burst(hero.position + Vector3(0, 1.2, 0), Color("#ff9ae0"), 12)
+
+
+## Evcil hayvan da kahramanla birlikte EXP kazanır (en fazla kahramanın seviyesi kadar).
+func pet_gain(gain: int) -> void:
+	if pet_node == null or not hero.pets.has(hero.pet):
+		return
+	var pd: Dictionary = hero.pets[hero.pet]
+	if int(pd["lvl"]) >= hero.level:
+		return
+	pd["xp"] = int(pd["xp"]) + gain
+	while int(pd["xp"]) >= Pet.xp_need(int(pd["lvl"])) and int(pd["lvl"]) < hero.level:
+		pd["xp"] = int(pd["xp"]) - Pet.xp_need(int(pd["lvl"]))
+		pd["lvl"] = int(pd["lvl"]) + 1
+		pet_node.level = int(pd["lvl"])
+		pet_node.update_label()
+		overlay.notify("%s seviye atladı! (Sv. %d)" % [Pet.DATA[hero.pet]["name"], int(pd["lvl"])], Color("#9fe0ff"))
+		_burst(pet_node.position + Vector3(0, 1, 0), Color("#9fe0ff"), 20)
 
 
 func _announce_item(it: Dictionary, pos: Vector3) -> void:
@@ -2483,6 +2574,9 @@ func _continue() -> void:
 	var sq: Dictionary = saved.get("quests", {})
 	for k in sq:
 		qs[k] = sq[k]
+	hero.pets = saved.get("pets", {}).duplicate(true)
+	hero.pet = str(saved.get("pet", ""))
+	spawn_pet()
 	_update_npc_marks()
 	_save()
 
@@ -2543,6 +2637,8 @@ func _load() -> void:
 			"points": cf.get_value("k", "points", {}),
 			"gold": cf.get_value("k", "gold", 0),
 			"quests": cf.get_value("k", "quests", {}),
+			"pets": cf.get_value("k", "pets", {}),
+			"pet": cf.get_value("k", "pet", ""),
 			"potions": cf.get_value("k", "potions", {"can": 2, "mana": 1, "parsomen": 0}),
 		}
 
@@ -2562,6 +2658,8 @@ func _save() -> void:
 	cf.set_value("k", "points", hero.points)
 	cf.set_value("k", "gold", hero.gold)
 	cf.set_value("k", "quests", qs)
+	cf.set_value("k", "pets", hero.pets)
+	cf.set_value("k", "pet", hero.pet)
 	cf.set_value("k", "potions", hero.potions)
 	cf.save(SAVE_PATH)
 

@@ -20,6 +20,7 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - `shop.gd`: dükkân ekranı
 - `quests.gd`: görev listesi
 - `quest_ui.gd`: görev verenle konuşma penceresi
+- `pet.gd`: evcil hayvanlar
 - `item_slot.gd`: çantadaki tek kutucuk
 - `bag.gd`: çanta ekranı
 - `map_draw.gd`: harita çizimi (mini ve büyük harita)
@@ -75,5 +76,13 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Muhtar ve Avcı ayrıca her zaman tekrarlanabilen av görevleri verir
 - Aktif görevler sol üstte, can kutusunun altında görünür
 
+## Evcil hayvanlar
+- Tüccarın "Evcil Hayvan" sekmesinden alınır; bir tanesi yanında gezer
+- Kedi (250 altın): hızlı saldırır
+- Baykuş (400 altın): yerdeki eşyaları toplar, arada gagalar
+- Peri (1000 altın, Sv. 5): birkaç saniyede bir canını doldurur
+- Ejderha Yavrusu (2500 altın, Sv. 10): patlayan ateş topu atar
+- Evcil hayvan sen yaratık yendikçe seviye atlar (en fazla senin seviyen kadar)
+
 ## Sıradaki adımlar
-- Evcil hayvan, ses ve müzik
+- Ses ve müzik
