@@ -69,7 +69,7 @@ func _ready() -> void:
 	# --- ışınlanma ---
 	right.add_child(_head("Işınlan"))
 	var tg := _grid(right)
-	for z in ["cayir", "orman", "magara", "yuva"]:
+	for z in ["cayir", "orman", "magara", "yuva", "ada"]:
 		_add(tg, str(game.ZONES[z]["name"]), Color("#2f6f8f"), _teleport.bind(z))
 	# --- canavarlar ---
 	right.add_child(_head("Canavarlar"))

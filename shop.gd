@@ -72,6 +72,10 @@ func _ready() -> void:
 	tab_pet.pressed.connect(_show_tab.bind("pet"))
 	tab_buy.pressed.connect(_show_tab.bind("buy"))
 	tab_sell.pressed.connect(_show_tab.bind("sell"))
+	var tab_crop: Button = game._btn("Ürünler", Color("#5a9a2f"))
+	tab_crop.custom_minimum_size = Vector2(170, 52)
+	tab_crop.pressed.connect(func(): game.close_shop(); game.island.open_market())
+	tabs.add_child(tab_crop)
 	msg_lbl = _lbl("", 18, Color(1, 1, 1, 0.8))
 	msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

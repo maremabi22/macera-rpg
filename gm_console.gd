@@ -8,7 +8,7 @@ var log_lbl: RichTextLabel
 var lines: Array[String] = []
 var history: Array[String] = []
 
-const ZONE_ALIAS := {"cayir": "cayir", "yesil_cayir": "cayir", "orman": "orman", "karanlik_orman": "orman",
+const ZONE_ALIAS := {"ada": "ada", "adam": "ada", "cayir": "cayir", "yesil_cayir": "cayir", "orman": "orman", "karanlik_orman": "orman",
 	"magara": "magara", "sumuk_magarasi": "magara", "yuva": "yuva", "orumcek_yuvasi": "yuva"}
 const MOB_ALIAS := {"sumuk": "sumuk", "tavsan": "tavsan", "mantar": "mantar", "kaplumbaga": "kaplumbaga",
 	"kurt": "kurt", "orumcek": "orumcek", "zmantar": "zmantar", "zehirli_mantar": "zmantar", "zehir": "zmantar",
@@ -17,7 +17,7 @@ const MOB_ALIAS := {"sumuk": "sumuk", "tavsan": "tavsan", "mantar": "mantar", "k
 const MULTI := ["mute", "unmute", "sustur", "git", "goto", "cek", "bring", "kick", "at"]
 
 const HELP := [
-	["/tp <bölge>", "bölgeye ışınlan: cayir, orman, magara, yuva"],
+	["/tp <bölge>", "bölgeye ışınlan: cayir, orman, magara, yuva, ada"],
 	["/tp <x> <z>", "bu bölgede bir noktaya ışınlan"],
 	["/nerede", "bulunduğun yeri yaz"],
 	["/seviye <n>", "seviyeni n yap"],
@@ -271,7 +271,7 @@ func _tp(args: Array) -> void:
 		_ok("Işınlandın: x %.0f  z %.0f" % [game.hero.position.x, game.hero.position.z])
 		return
 	if args.is_empty():
-		_bad("Kullanım: /tp <cayir|orman|magara|yuva>  ya da  /tp <x> <z>")
+		_bad("Kullanım: /tp <cayir|orman|magara|yuva|ada>  ya da  /tp <x> <z>")
 		return
 	var z := _norm(" ".join(PackedStringArray(args)))
 	if not ZONE_ALIAS.has(z):

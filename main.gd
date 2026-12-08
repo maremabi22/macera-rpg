@@ -80,6 +80,10 @@ var map_ui: MapUI
 func _ready() -> void:
 	randomize()
 	_build_env()
+	island = Island.new()
+	island.game = self
+	island.st = Island.fresh()
+	add_child(island)
 	_load_zone("cayir")
 	cam = Camera3D.new()
 	cam.fov = 45.0
@@ -178,6 +182,23 @@ func _ready() -> void:
 	talk_btn.pressed.connect(open_talk)
 	ui.add_child(talk_btn)
 	talk_btn.hide()
+	farm_ui = FarmUI.new()
+	farm_ui.game = self
+	ui.add_child(farm_ui)
+	farm_ui.hide()
+	act_btn = _btn("İnşa et", Color("#5a9a2f"))
+	act_btn.anchor_left = 0.5
+	act_btn.anchor_right = 0.5
+	act_btn.anchor_top = 1.0
+	act_btn.anchor_bottom = 1.0
+	act_btn.offset_left = -110
+	act_btn.offset_right = 110
+	act_btn.offset_top = -190
+	act_btn.offset_bottom = -120
+	act_btn.add_theme_font_size_override("font_size", 28)
+	act_btn.pressed.connect(func(): if not ui_open and not dead: island.do_action(hero.position))
+	ui.add_child(act_btn)
+	act_btn.hide()
 	map_ui = MapUI.new()
 	map_ui.game = self
 	ui.add_child(map_ui)
@@ -222,6 +243,11 @@ const ZONES := {
 		"ground": "#33603a", "patch": "#1c3a23", "dirt": "#5e4a33", "speck": "#7dffd0", "fog": 0.0035, "fog_col": "#3d5260",
 		"ambient": "#5f6f96", "sun": 0.5, "sky_top": "#1f3552", "sky_hor": "#6f8794",
 	},
+	"ada": {
+		"name": "Senin Adan", "sub": "Huzurlu ada  ·  Ev kur, ürün yetiştir", "min_lvl": 1, "island": true,
+		"ground": "#58a03a", "patch": "#2d6b23", "dirt": "#a37c4a", "plaza": "#8c8070", "speck": "#fff3a0", "fog": 0.0012,
+		"ambient": "#8fa6c8", "sun": 0.9, "sky_top": "#4f9be0", "sky_hor": "#d6eef8",
+	},
 	"magara": {
 		"name": "Sümük Mağarası", "sub": "Zindan  ·  Seviye 5–8", "min_lvl": 5, "dungeon": true, "parent": "cayir",
 		"ground": "#1a191f", "patch": "#0e0d12", "dirt": "#6a6672", "wall": "#4b4854", "fog": 0.012,
@@ -256,6 +282,11 @@ var walk: Array = []        # yürünebilir alan: ["c", merkez, yarıçap] ya da
 var telegraphs: Array = []  # boss saldırı uyarı daireleri
 var boss: Monster
 var hero_light: OmniLight3D
+# ada
+var island: Island
+var farm_ui: FarmUI
+var act_btn: Button
+var dock_pos := Vector2.ZERO   # köydeki iskele (adadan dönünce buraya çıkılır)
 
 func is_dungeon() -> bool:
 	return ZONES[zone].get("dungeon", false)
@@ -326,12 +357,16 @@ func _load_zone(z: String) -> void:
 	elif z == "orman":
 		_build_orman()
 		_spawn_monsters()
+	elif z == "ada":
+		clear_r = 0.0
+		paths = []
+		island.build_world(world)
 	else:
 		_build_cayir()
 		_spawn_monsters()
 	ambient = Ambient.new()
 	world.add_child(ambient)
-	ambient.setup(z, hero.position if hero != null else zone_spawn())
+	ambient.setup("cayir" if z == "ada" else z, hero.position if hero != null else zone_spawn())
 	_update_hero_light()
 	_update_npc_marks()
 
@@ -352,6 +387,8 @@ func _update_hero_light() -> void:
 
 ## Bölgede doğulan / uyanılan yer.
 func zone_spawn() -> Vector3:
+	if zone == "ada":
+		return Vector3(0, 0, 29)
 	if zone == "orman":
 		return Vector3(-100, 0, 3)
 	if is_dungeon():
@@ -416,7 +453,10 @@ func _build_cayir() -> void:
 	var mdir := Vector2(sin(mill_a), cos(mill_a))
 	var mside := Vector2(mdir.y, -mdir.x)
 	var mill := mdir * 32.0
-	_build_ground(z, [[mill, 4.5]], 12.5, 1)
+	var pond_a := 0.3 + PI * 0.25
+	var pond := Vector2(sin(pond_a), cos(pond_a)) * 31.0
+	_build_ground(z, [[mill, 4.5], [pond, 9.0]], 12.5, 1)
+	_pond(pond)
 	var houses := ["building_tavern_blue", "building_home_A_blue", "building_blacksmith_blue", "building_home_B_blue"]
 	for i in 4:
 		var a := 0.3 + PI / 4 + i * PI / 2
@@ -834,6 +874,10 @@ func _npc(id: String, pos: Vector3, rot: float) -> void:
 	var robe := Color("#3b5ba8") if id == "muhtar" else Color("#4f6b35")
 	if id == "usta":
 		robe = Color("#e9e4f5")
+	elif id == "kayikci":
+		robe = Color("#2f6f8f")
+	elif id == "ustabasi":
+		robe = Color("#b5652a")
 	var legs := CylinderMesh.new()
 	legs.top_radius = 0.26
 	legs.bottom_radius = 0.36
@@ -880,6 +924,32 @@ func _npc(id: String, pos: Vector3, rot: float) -> void:
 		w.scale = Vector3.ONE * 0.85
 		g.add_child(w)
 		Wings.flap(w, 0.0, 0.0)
+	elif id == "kayikci":
+		# hasır şapka ve kürek
+		var brim := CylinderMesh.new()
+		brim.top_radius = 0.42
+		brim.bottom_radius = 0.42
+		brim.height = 0.04
+		_inst(brim, Color("#e6c46a"), Vector3(0, 2.06, 0), g)
+		var crown := CylinderMesh.new()
+		crown.top_radius = 0.16
+		crown.bottom_radius = 0.22
+		crown.height = 0.18
+		_inst(crown, Color("#d9b552"), Vector3(0, 2.15, 0), g)
+		var oar := _inst(_box(Vector3(0.07, 2.0, 0.07)), Color("#a8763f"), Vector3(0.48, 1.0, 0.1), g)
+		oar.rotation.z = -0.12
+		_inst(_box(Vector3(0.24, 0.5, 0.05)), Color("#a8763f"), Vector3(0.38, 0.15, 0.1), g)
+	elif id == "ustabasi":
+		# sarı baret, bıyık ve çekiç
+		var helm := SphereMesh.new()
+		helm.radius = 0.27
+		helm.height = 0.3
+		_inst(helm, Color("#f2c21b"), Vector3(0, 2.02, 0), g)
+		_inst(_box(Vector3(0.62, 0.03, 0.6)), Color("#f2c21b"), Vector3(0, 1.98, 0.04), g)
+		_inst(_box(Vector3(0.24, 0.05, 0.05)), Color("#4a2e1a"), Vector3(0, 1.78, 0.22), g)
+		var handle := _inst(_box(Vector3(0.06, 0.7, 0.06)), Color("#7a5230"), Vector3(0.5, 1.0, 0.15), g)
+		handle.rotation.z = 0.2
+		_inst(_box(Vector3(0.28, 0.14, 0.14)), Color("#8a8a90"), Vector3(0.57, 1.35, 0.15), g)
 	else:
 		# kapüşon ve sırtta yay
 		var hood := SphereMesh.new()
@@ -928,6 +998,8 @@ func story_quest() -> Dictionary:
 func npc_mark(id: String) -> String:
 	if id == "usta":
 		return wing_mark()
+	if id == "kayikci" or id == "ustabasi":
+		return island.npc_mark(id)
 	var st := story_quest()
 	if st.is_empty():
 		return ""
@@ -959,6 +1031,15 @@ func open_talk() -> void:
 	talk_btn.hide()
 	if id == "usta":
 		_show_wing_talk()
+		return
+	if id == "kayikci":
+		talk_btn.hide()
+		ui_open = false
+		island.boat_talk()
+		return
+	if id == "ustabasi":
+		ui_open = false
+		island.talk()
 		return
 	# "biriyle konuş" görevi
 	var st := story_quest()
@@ -1121,6 +1202,9 @@ func quest_targets() -> Array:
 		var p = _goal_pos(ws)
 		if p != null:
 			out.append([p, Color("#e0b3ff")])
+	var ip = island.target()
+	if ip != null:
+		out.append([ip, Color("#9dff6a")])
 	return out
 
 
@@ -1188,6 +1272,7 @@ func quest_lines() -> Array:
 	var ws := wing_step()
 	if not ws.is_empty():
 		out.append(["✦ " + Wings.step_text(ws, int(qs["wprog"])), Color("#e0b3ff")])
+	out.append_array(island.lines())
 	return out
 
 
@@ -1874,7 +1959,7 @@ func _update_audio() -> void:
 		Ses.music("menu")
 		Ses.ambience("")
 		return
-	var key := "zindan" if is_dungeon() else zone
+	var key := "zindan" if is_dungeon() else ("cayir" if zone == "ada" else zone)
 	var b_on := false
 	if boss != null and is_instance_valid(boss) and boss.is_alive() and hero != null and not dead:
 		b_on = Vector2(boss.position.x - hero.position.x, boss.position.z - hero.position.z).length() < 20.0
@@ -1901,6 +1986,11 @@ func _travel(to: String) -> void:
 			var gp: Vector3 = g["pos"]
 			hero.position = resolve(gp - gp.normalized() * 4.5, 0.45)
 	hero.facing = atan2(-hero.position.x, -hero.position.z)
+	if from == "ada" and to == "cayir":
+		hero.position = resolve(Vector3(dock_pos.x, 0, dock_pos.y), 0.45)
+		hero.facing = atan2(-dock_pos.x, -dock_pos.y)
+	elif to == "ada":
+		hero.facing = PI
 	cam.position = hero.position + CAM_OFF
 	gate_cd = 2.0
 	if pet_node != null:
@@ -1937,6 +2027,12 @@ func _process(dt: float) -> void:
 	potion_cd = maxf(0.0, potion_cd - dt)
 	shop_btn.visible = not dead and near_merchant()
 	talk_btn.visible = not dead and not shop_btn.visible and near_npc() != ""
+	var act: Array = island.action(hero.position) if zone == "ada" and not dead and not shop_btn.visible and not talk_btn.visible else []
+	act_btn.visible = not act.is_empty()
+	if not act.is_empty() and act_btn.text != act[0]:
+		act_btn.text = act[0]
+	if zone == "ada":
+		island.tick(dt)
 	_update_projectiles(dt)
 	_update_strikes(dt)
 	for m in monsters:
@@ -2017,6 +2113,10 @@ func try_attack() -> void:
 	var cd := hero.cdata()
 	if cd["ranged"]:
 		best = nearest_monster(float(cd["reach"]))
+	if zone == "ada":
+		var r := island.nearest_resource(hero.position, 3.2)
+		if not r.is_empty():
+			hero.facing = atan2(r["pos"].x - hero.position.x, r["pos"].y - hero.position.z)
 	if best != null:
 		var dv := best.position - hero.position
 		hero.facing = atan2(dv.x, dv.z)
@@ -2044,6 +2144,8 @@ func nearest_monster(rng: float) -> Monster:
 
 
 func _do_hit() -> void:
+	if zone == "ada" and island.hit(hero.position):
+		return
 	var cd := hero.cdata()
 	var fwd := Vector3(sin(hero.facing), 0, cos(hero.facing))
 	if cd["ranged"]:
@@ -2609,6 +2711,8 @@ func map_center() -> Vector2:
 	return Vector2(9, -50) if is_dungeon() else Vector2.ZERO
 
 func map_extent() -> float:
+	if zone == "ada":
+		return 50.0
 	return 68.0 if is_dungeon() else WORLD_R + 20.0
 
 
@@ -3087,6 +3191,7 @@ func _start_new() -> void:
 	if nm == "":
 		nm = "Kahraman"
 	Items.weapon_cls = sel_class
+	island.load_state({})
 	qs = {"story": 0, "active": false, "prog": 0, "rep": {}, "rep_prog": 0, "wing": 0, "wactive": false, "wstep": 0, "wprog": 0}
 	_begin(sel_gender, nm, 1, 0, [], {"silah": Items.make("silah", 1, 0)}, "cayir", {})
 
@@ -3095,6 +3200,7 @@ func _continue() -> void:
 	# kayıttaki sınıfla menüdeki karakterleri yeniden kur
 	sel_class = str(saved.get("cls", "savasci"))
 	_make_previews()
+	island.load_state(saved.get("island", {}))
 	_begin(str(saved.get("gender", "erkek")), str(saved["name"]), int(saved["level"]), int(saved["xp"]),
 		saved.get("bag", []), saved.get("gear", {}), str(saved.get("zone", "cayir")), saved.get("points", {}))
 	hero.gold = int(saved.get("gold", 0))
@@ -3172,6 +3278,7 @@ func _load() -> void:
 			"pets": cf.get_value("k", "pets", {}),
 			"pet": cf.get_value("k", "pet", ""),
 			"potions": cf.get_value("k", "potions", {"can": 2, "mana": 1, "parsomen": 0}),
+			"island": cf.get_value("k", "island", {}),
 		}
 
 
@@ -3193,6 +3300,7 @@ func _save(force := false) -> void:
 	cf.set_value("k", "pets", hero.pets)
 	cf.set_value("k", "pet", hero.pet)
 	cf.set_value("k", "potions", hero.potions)
+	cf.set_value("k", "island", island.st)
 	cf.set_value("k", "saved_at", Time.get_unix_time_from_system())
 	cf.save(SAVE_PATH)
 	Online.push(cf.encode_to_text(), force)
@@ -3574,3 +3682,53 @@ func gm_teleport_point(p: Vector3) -> void:
 		pet_node.position = hero.position + Vector3(-1.3, 0, 1.0)
 	_burst(hero.position + Vector3(0, 1, 0), Color("#c98bff"), 30)
 	Ses.play("teleport", -2.0)
+
+
+# ---------------- Köydeki gölet ve iskele ----------------
+## Gölet, iskele, kayık ve Kayıkçı (adaya götürür).
+func _pond(c: Vector2) -> void:
+	var water := MeshInstance3D.new()
+	water.mesh = _disc(7.0)
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = Color("#2f86c4")
+	wm.roughness = 0.12
+	wm.metallic = 0.2
+	water.material_override = wm
+	water.position = Vector3(c.x, 0.04, c.y)
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(water)
+	_add_obstacle(c, 6.6)
+	keep_clear.append([c, 12.0])
+	# iskele: kıyıdan göletin ortasına doğru
+	var inward := -c.normalized()
+	var to_c := -inward
+	var start := c + inward * 7.5
+	var dock := Node3D.new()
+	dock.position = Vector3(start.x, 0, start.y)
+	dock.rotation.y = atan2(to_c.x, to_c.y)
+	world.add_child(dock)
+	for i in 9:
+		_inst(_box(Vector3(1.8, 0.1, 0.5)), Color("#9a6a3a") if i % 2 == 0 else Color("#8a5d33"), Vector3(0, 0.09, i * 0.6), dock)
+	for i in [0, 4, 8]:
+		for sx in [-0.8, 0.8]:
+			_inst(_box(Vector3(0.14, 0.6, 0.14)), Color("#6b4423"), Vector3(sx, 0.15, i * 0.6), dock)
+	# kayık
+	var boat := Node3D.new()
+	boat.position = Vector3(1.8, 0.05, 3.6)
+	dock.add_child(boat)
+	_inst(_box(Vector3(1.1, 0.3, 2.6)), Color("#7a4a26"), Vector3(0, 0.12, 0), boat)
+	for sx in [-0.52, 0.52]:
+		_inst(_box(Vector3(0.08, 0.32, 2.7)), Color("#8f5d33"), Vector3(sx, 0.32, 0), boat)
+	var side := Vector2(to_c.y, -to_c.x)
+	var kp := c + inward * 9.0 + side * 1.8
+	dock_pos = c + inward * 10.5 + side * 0.6
+	_npc("kayikci", Vector3(kp.x, 0, kp.y), atan2(-inward.x, -inward.y) + PI)
+	var sgn := Label3D.new()
+	sgn.text = "İskele · Adana git"
+	sgn.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sgn.font_size = 44
+	sgn.outline_size = 12
+	sgn.pixel_size = 0.0075
+	sgn.modulate = Color("#9fe0ff")
+	sgn.position = Vector3(start.x, 1.6, start.y) + Vector3(to_c.x, 0, to_c.y) * 2.0
+	world.add_child(sgn)

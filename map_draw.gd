@@ -12,11 +12,27 @@ static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2
 	var to_s := func(w: Vector2) -> Vector2: return c + (w - origin) * scale
 	var center: Vector2 = to_s.call(Vector2.ZERO)
 	var wr: float = game.WORLD_R * scale
-	if game.walk.is_empty():
+	if game.zone == "ada":
+		# deniz, kumsal ve ada
+		ci.draw_rect(Rect2(c - Vector2(2000, 2000), Vector2(4000, 4000)), Color("#2f6f9f"))
+		ci.draw_circle(center, (Island.R + 3.0) * scale, Color("#e6d29a"))
+		ci.draw_circle(center, Island.R * scale, Color(z["ground"]).darkened(0.05))
+		ci.draw_line(to_s.call(Vector2(0, Island.R - 2.0)), to_s.call(Vector2(0, 41.5)), Color("#9a6a3a"), maxf(3.0, 2.0 * scale))
+		for id in Island.PLOT_ORDER:
+			if game.island.unlocked(id):
+				var pp: Vector2 = to_s.call(Island.PLOTS[id]["pos"])
+				var hs := maxf(5.0, (6.0 if Island.PLOTS[id]["kind"] == "field" else 4.5) * scale)
+				var col := Color("#7a5230") if Island.PLOTS[id]["kind"] == "field" else Color("#c2563f")
+				if not game.island.built(id):
+					col = Color(1.0, 0.85, 0.3, 0.55)
+				ci.draw_rect(Rect2(pp - Vector2(hs, hs) / 2.0, Vector2(hs, hs)), col)
+				if not mini:
+					_label(ci, pp + Vector2(0, -hs / 2.0 - 8), Island.PLOTS[id]["name"], 16, Color("#e8f5d0"))
+	elif game.walk.is_empty():
 		# zemin ve sınırdaki orman
 		ci.draw_circle(center, wr + 20.0 * scale, Color(z["patch"]).darkened(0.45))
 		ci.draw_circle(center, wr, Color(z["ground"]).darkened(0.1))
-	else:
+	if game.zone != "ada" and not game.walk.is_empty():
 		# zindan: odalar ve koridorlar
 		var fl := Color(z["dirt"]).lightened(0.15)
 		for w in game.walk:
