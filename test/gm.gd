@@ -18,9 +18,18 @@ func _ready():
 	g.hero.position = Vector3(4, 0, 10)
 	Ses.cam_dist = 0
 	g.apply_settings()
-	g.hero.facing = PI
-	await get_tree().create_timer(1.0).timeout
+	g.hero.facing = 0.0
+	await get_tree().create_timer(4.5).timeout
 	await _shot("gm_" + cls)
+	# yakın vitrin görüntüsü
+	g.playing = false
+	g.cam.position = g.hero.position + Vector3(2.2, 2.6, 4.2)
+	g.cam.look_at(g.hero.position + Vector3(0, 1.5, 0))
+	g.hero.facing = 0.35
+	await get_tree().create_timer(0.8).timeout
+	await _shot("gm_yakin")
+	g.playing = true
+	g.apply_settings()
 	g.hero.moving = true
 	g.hero.fly = true
 	await get_tree().create_timer(1.2).timeout

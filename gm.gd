@@ -6,6 +6,8 @@ class_name GM
 const C1 := Color("#5a1fb8")   # koyu mor
 const C2 := Color("#2f7dff")   # mavi
 const C3 := Color("#c98bff")   # açık mor
+const SCALE := 1.3             # GM, normal karakterlerden %30 büyük
+const CROWN_Y := 2.22          # tacın yüksekliği (model biriminde)
 
 ## Yıldızlı, dalgalanan mor-mavi kozmik desen.
 const COSMIC := """
@@ -164,12 +166,6 @@ static func _orb(r: float, c: Color, energy: float) -> MeshInstance3D:
 	mi.mesh = sm
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# çevresine hafif ışık
-	var l := OmniLight3D.new()
-	l.light_color = c
-	l.light_energy = energy * 0.15
-	l.omni_range = 1.2
-	mi.add_child(l)
 	return mi
 
 

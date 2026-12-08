@@ -77,6 +77,7 @@ var gm_fast := false       # hızlı koşu
 var fly := false           # uçma (engellerin üstünden geçer)
 var gm_node: Node3D        # taç ve dönen küreler
 var gm_orbs: Node3D
+var gm_prev_cls := ""
 var fly_h := 0.0
 var combo := 0
 
@@ -210,9 +211,20 @@ func setup(g: String, nm: String, c := "savasci") -> void:
 	hero_name = nm
 	cls = c if Classes.DATA.has(c) else "savasci"
 	swing_time = float(cdata()["swing"])
+	_build_model()
+	# Kutsal Kalkan baloncuğu
+	_build_extras()
+
+
+## Karakter modelini (iskelet, kafa, kask, pelerin) kurar. GM ise dev Barbar olur.
+func _build_model() -> void:
 	model = Node3D.new()
 	add_child(model)
-	var base: String = CHARS[cls]
+	var base: String = "Barbarian" if gm else CHARS[cls]
+	if gm:
+		model.scale = Vector3.ONE * GM.SCALE
+	props.clear()
+	heads.clear()
 	rig = load("res://models/chars/%s.glb" % base).instantiate()
 	rig.scale = Vector3.ONE * MODEL_SCALE
 	model.add_child(rig)
@@ -225,8 +237,27 @@ func setup(g: String, nm: String, c := "savasci") -> void:
 		if ch is BoneAttachment3D:
 			ch.visible = false
 			props[str(ch.name)] = ch
+	if gm:
+		props["kask"] = props["Barbarian_Hat"]
+		props["pelerin"] = props["Barbarian_Cape"]
+	else:
+		_build_head()
+	body_mats = []
+	_collect(rig, body_mats)
+	mats = body_mats.duplicate()
+	wpn_light = OmniLight3D.new()
+	wpn_light.omni_range = 2.0
+	wpn_light.light_energy = 0.9
+	wpn_light.position = Vector3(0, 0.35, 0.3)
+	wpn_light.visible = false
+	model.add_child(wpn_light)
+	ap.play("Idle")
+
+
+## Kafa, kask, pelerin ve şapka (normal sınıflar).
+func _build_head() -> void:
 	# kafa: kızlar için kız kafası, erkekler için erkek kafası
-	var girl := g == "kiz"
+	var girl := gender == "kiz"
 	var head_name := ""
 	for ch in sk.get_children():
 		if ch is MeshInstance3D and str(ch.name).contains("_Head"):
@@ -254,17 +285,9 @@ func setup(g: String, nm: String, c := "savasci") -> void:
 		"destek":
 			props["pelerin"] = props["Mage_Cape"]
 			props["kask"] = _borrow_prop("Knight", "Knight_Helmet")
-	body_mats = []
-	_collect(rig, body_mats)
-	mats = body_mats.duplicate()
-	wpn_light = OmniLight3D.new()
-	wpn_light.omni_range = 2.0
-	wpn_light.light_energy = 0.9
-	wpn_light.position = Vector3(0, 0.35, 0.3)
-	wpn_light.visible = false
-	model.add_child(wpn_light)
-	ap.play("Idle")
-	# Kutsal Kalkan baloncuğu
+
+
+func _build_extras() -> void:
 	var bs := SphereMesh.new()
 	bs.radius = 1.0
 	bs.height = 2.0
@@ -340,6 +363,8 @@ func _collect(n: Node, out: Array) -> void:
 				var p := tex.resource_path
 				if cls == "destek" and p.contains("mage_texture"):
 					m.albedo_texture = _class_tex("cleric")
+				elif gm and p.contains("barbarian_texture"):
+					m.albedo_texture = _class_tex("gm")
 				elif cls == "suikastci" and p.contains("rogue_texture"):
 					m.albedo_texture = _class_tex("shadow")
 			n.set_surface_override_material(i, m)
@@ -359,7 +384,7 @@ func _build_weapons(r: int) -> void:
 		w.get_parent().queue_free()
 	weapons.clear()
 	wpn_mats.clear()
-	var shape: Array = WEAPON_SHAPES[cls][clampi(r, 0, 4)]
+	var shape: Array = ["sword_2handed", ""] if gm else WEAPON_SHAPES[cls][clampi(r, 0, 4)]
 	two_hand = str(shape[0]).begins_with("sword_2") or (cls == "buyucu" and shape[0] == "staff" and shape[1] == "")
 	for i in 2:
 		var it: String = shape[i]
@@ -371,6 +396,9 @@ func _build_weapons(r: int) -> void:
 		holder.add_child(node)
 		if it == "dagger":
 			node.scale = Vector3.ONE * DAGGER_SCALE[clampi(r, 0, 4)]
+		if gm:
+			node.scale = Vector3.ONE * 1.25
+			_set_override(node, GM.cosmic_mat(2.0, 26.0))
 		weapons.append(holder)
 		_collect(node, wpn_mats)
 	mats = body_mats.duplicate()
@@ -586,10 +614,12 @@ func apply_gear() -> void:
 	glow.clear()
 	var wr := maxi(0, _rar("silah"))
 	_build_weapons(wr)
-	for w in weapons:
-		_tint(w, wr, 0.3)
-	wpn_light.visible = wr == 4
-	wpn_light.light_color = Items.rarity_color(4)
+	if not gm:
+		for w in weapons:
+			_tint(w, wr, 0.3)
+	wpn_light.visible = wr == 4 or gm
+	wpn_light.light_color = GM.C3 if gm else Items.rarity_color(4)
+	wpn_light.light_energy = 0.35 if gm else 0.9
 	# kask
 	var kr := _rar("kask")
 	if props.has("kask"):
@@ -758,17 +788,27 @@ func set_gm(on: bool) -> void:
 	if gm_orbs != null:
 		gm_orbs.queue_free()
 		gm_orbs = null
+	# GM her zaman savaşçıdır; GM kapanınca eski sınıfına döner
+	if on:
+		gm_prev_cls = cls
+		cls = "savasci"
+	elif gm_prev_cls != "":
+		cls = gm_prev_cls
+	swing_time = float(cdata()["swing"])
+	Items.weapon_cls = cls
+	# modeli baştan kur (GM: dev Barbar)
+	wing_node = null
+	weapons.clear()
+	model.free()
+	_prev.clear()
+	act = ""
+	act_t = 0.0
+	_build_model()
 	if not on:
 		fly = false
-		# pelerin ve vücut eski haline döner
-		for key in ["pelerin", "kask", "sapka"]:
-			if props.has(key):
-				_clear_override(props[key])
-		for m in body_mats:
-			m.albedo_color = Color.WHITE
 	else:
 		gm_node = GM.crown()
-		gm_node.position = Vector3(0, 2.32 if cls != "buyucu" else 2.62, 0)
+		gm_node.position = Vector3(0, GM.CROWN_Y, 0)
 		model.add_child(gm_node)
 		gm_orbs = GM.orbs()
 		add_child(gm_orbs)
@@ -779,14 +819,14 @@ func set_gm(on: bool) -> void:
 
 ## GM kıyafeti: vücut mora boyanır, pelerin ve başlık kozmik desenli olur.
 func _gm_style() -> void:
-	for m in body_mats:
-		glow.append([m, 0.22, GM.C1])
+	if props.has("kask"):
+		props["kask"].visible = false   # GM'nin başında başlık yok
 	if props.has("pelerin"):
 		props["pelerin"].visible = true
 		_set_override(props["pelerin"], GM.cosmic_mat(1.0, 10.0))
-	for key in ["kask", "sapka"]:
-		if props.has(key) and props[key].visible:
-			_set_override(props[key], GM.cosmic_mat(1.6, 16.0))
+	if props.has("kask"):
+		_clear_override(props["kask"])
+		_tint(props["kask"], -1, 0.0)
 
 
 func _set_override(n: Node, m: Material) -> void:
