@@ -374,6 +374,7 @@ func _sell_common() -> void:
 
 func _msg(t: String, col: Color) -> void:
 	msg_lbl.text = t
+	Ses.play("ui_error" if col == Color("#ff6b6b") else "buy")
 	msg_lbl.add_theme_color_override("font_color", col)
 
 

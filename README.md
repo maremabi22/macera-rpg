@@ -107,3 +107,10 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 
 - **Aura** seviyeyle gelir: Sv.10 mavi, Sv.15 mor, Sv.20 altın, Sv.30 kızıl. Ayağın altında dönen ışık halkası ve yükselen ışık parçacıkları.
 - Kanat ve aura çantadaki istatistik bölümünde de görünür.
+
+## Ses ve müzik (v2.2)
+- Bölgeye göre müzik: menü, çayır/köy (iki parça sırayla), orman, zindan; boss'a yaklaşınca boss müziği ve kükreme.
+- Savaş sesleri (kılıç, hançer, büyü, vuruş, kritik, yaratık acısı ve ölümü, kahraman hasarı), yetenek sesleri, ödül sesleri (altın, eşya, seviye, görev, kanat), arayüz sesleri, adım sesi.
+- Ortam sesleri: çayırda kuşlar, ormanda rüzgar, zindanda mağara uğultusu.
+- **♪** düğmesi: müzik ve efekt sesi ayrı ayrı ayarlanır/kapatılır, ayar kaydedilir.
+- Bütün sesler CC0; kaynaklar: `sounds/CREDITS.md`.

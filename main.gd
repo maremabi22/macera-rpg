@@ -128,6 +128,14 @@ func _ready() -> void:
 	shop_btn.pressed.connect(open_shop)
 	ui.add_child(shop_btn)
 	shop_btn.hide()
+	sound_btn = _btn("♪", Color("#3a4f7a"))
+	sound_btn.add_theme_font_size_override("font_size", 34)
+	sound_btn.pressed.connect(open_sound)
+	ui.add_child(sound_btn)
+	sound_ui = SoundUI.new()
+	sound_ui.game = self
+	ui.add_child(sound_ui)
+	sound_ui.hide()
 	quest_ui = QuestUI.new()
 	quest_ui.game = self
 	ui.add_child(quest_ui)
@@ -862,6 +870,7 @@ func quest_event(kind: String, m: Monster = null, target := "") -> void:
 		if int(qs["rep_prog"]) >= int(qs["rep"]["count"]):
 			var r: Dictionary = qs["rep"]["reward"]
 			overlay.banner("AV TAMAMLANDI!", "%s  ·  %s" % [qs["rep"]["title"], Quests.reward_text(r)], Color("#7cc4ff"))
+			Ses.play("quest", 0.0, 0.0)
 			qs["rep"] = {}
 			qs["rep_prog"] = 0
 			_give_reward(r)
@@ -873,6 +882,7 @@ func _complete_story() -> void:
 	qs["active"] = false
 	qs["prog"] = 0
 	overlay.banner("GÖREV TAMAMLANDI!", "%s  ·  %s" % [st["title"], Quests.reward_text(st["reward"])], GOLD)
+	Ses.play("quest", 0.0, 0.0)
 	_burst(hero.position + Vector3(0, 1.2, 0), GOLD, 40)
 	_give_reward(st["reward"])
 	var nx := story_quest()
@@ -1425,8 +1435,56 @@ func _confirm_gate(yes: bool) -> void:
 	pending_gate = null
 
 
+## Bölgeye göre müzik ve ortam sesi; boss yakınsa boss müziği.
+var _boss_music := false
+var sound_btn: Button
+var sound_ui: SoundUI
+var _sound_was_open := false
+
+func open_sound() -> void:
+	if sound_ui.visible:
+		return
+	_sound_was_open = ui_open
+	if playing:
+		ui_open = true
+		_freeze_input()
+	sound_ui.refresh()
+	sound_ui.show()
+
+func close_sound() -> void:
+	sound_ui.hide()
+	Ses.save_settings()
+	if playing:
+		ui_open = _sound_was_open
+
+func _update_audio() -> void:
+	# ses düğmesi: menüde sol üstte, oyunda çantanın solunda
+	var in_game := playing
+	sound_btn.anchor_left = 1.0 if in_game else 0.0
+	sound_btn.anchor_right = sound_btn.anchor_left
+	sound_btn.offset_left = -330.0 if in_game else 18.0
+	sound_btn.offset_right = sound_btn.offset_left + 68.0
+	sound_btn.offset_top = 18.0
+	sound_btn.offset_bottom = 82.0
+	sound_btn.visible = not sound_ui.visible and not (in_game and (ui_open or dead))
+	if not playing:
+		Ses.music("menu")
+		Ses.ambience("")
+		return
+	var key := "zindan" if is_dungeon() else zone
+	var b_on := false
+	if boss != null and is_instance_valid(boss) and boss.is_alive() and hero != null and not dead:
+		b_on = Vector2(boss.position.x - hero.position.x, boss.position.z - hero.position.z).length() < 20.0
+	if b_on and not _boss_music:
+		Ses.play("boss_roar", 0.0, 0.0)
+	_boss_music = b_on
+	Ses.music("boss" if b_on else key)
+	Ses.ambience(key)
+
+
 func _travel(to: String) -> void:
 	var from := zone
+	Ses.play("teleport")
 	_freeze_input()
 	ui_open = true
 	var tw := create_tween()
@@ -1464,6 +1522,7 @@ func _freeze_input() -> void:
 # ---------------- Oyun döngüsü ----------------
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
+	_update_audio()
 	if not playing or ui_open:
 		return
 	_player_update(dt)
@@ -1557,6 +1616,7 @@ func try_attack() -> void:
 		hero.facing = atan2(dv.x, dv.z)
 	hero.attack_t = hero.swing_time
 	atk_cd = float(cd["atk_cd"])
+	_attack_sound()
 	pending_hit = hero.swing_time * 0.45
 	atk_target = best
 
@@ -1611,6 +1671,8 @@ func _hit_monster(m: Monster, mult: float, force_crit := false) -> void:
 	if crit:
 		dmg *= 1.8
 	overlay.pop_text(m.position + Vector3(0, m.top_h(), 0), str(int(dmg)) + ("!" if crit else ""), GOLD if crit else Color.WHITE, crit)
+	Ses.play("crit" if crit else ("hit_magic" if hero.cdata()["ranged"] else "hit"), -2.0 if crit else 0.0)
+	Ses.play("slime" if m.kind.contains("sumuk") else "mob_hurt", -6.0, 0.12, 0.18)
 	if m.take_damage(dmg, hero.position):
 		_monster_killed(m)
 
@@ -1642,6 +1704,7 @@ func use_skill(i: int) -> void:
 			return
 	hero.mana -= float(sk["mana"])
 	skill_cd[i] = float(sk["cd"])
+	Ses.play(SKILL_SOUNDS.get(sid, "cast"))
 	match sid:
 		"spin":
 			hero.spin_t = Hero.SPIN_TIME
@@ -1662,6 +1725,21 @@ func use_skill(i: int) -> void:
 			hero.slam_t = Hero.SLAM_TIME
 		_:
 			_class_skill(sid, tgt)
+
+
+const SKILL_SOUNDS := {"spin": "spin", "dash": "dash", "slam": "swing_heavy", "fire": "fire", "ice": "ice",
+	"meteor": "fire", "shadow": "shadow", "knives": "dagger", "stealth": "stealth", "heal": "heal",
+	"shield": "shield", "holy": "holy"}
+
+## Saldırı düğmesine basınca sınıfa göre ses: kılıç, hançer ya da büyü.
+func _attack_sound() -> void:
+	match hero.cls:
+		"suikastci":
+			Ses.play("dagger", -2.0)
+		"buyucu", "destek":
+			Ses.play("cast", -4.0, 0.12)
+		_:
+			Ses.play("swing_heavy" if hero.two_hand else "swing", -1.0, 0.1)
 
 
 ## Hedefe dön; hedef yoksa baktığın yöne.
@@ -1905,6 +1983,8 @@ func _monster_killed(m: Monster) -> void:
 	elif diff >= 3:
 		gain = int(gain * 0.6)
 	overlay.pop_text(m.position + Vector3(0, m.top_h() + 0.6, 0), "+%d EXP" % gain, Color("#7cc4ff"), false)
+	Ses.play("boss_die" if m.is_boss else ("slime" if m.kind.contains("sumuk") else "mob_die"), 0.0 if m.is_boss else -3.0)
+	Ses.play("coin", -4.0, 0.1)
 	_burst(m.position + Vector3(0, 0.5, 0), GOLD if m.elite else Color("#e8f5c8"), 18)
 	_roll_drops(m)
 	var gold := int((2.0 + m.level * 1.5) * randf_range(0.8, 1.2))
@@ -1937,6 +2017,7 @@ func add_xp(gain: int) -> void:
 		hero.hp = hero.max_hp()
 		hero.mana = hero.max_mana()
 		overlay.level_up(hero.level)
+		Ses.play("levelup", 0.0, 0.0)
 		overlay.notify("+%d stat puanı! Çantadan dağıtabilirsin" % Classes.POINTS_PER_LEVEL, Color("#7cc4ff"))
 		for sk in skills():
 			if int(sk["lvl"]) == hero.level:
@@ -2023,10 +2104,12 @@ func pick_loot(L: Dictionary) -> void:
 	if hero.bag.size() >= Hero.BAG_SIZE:
 		if full_msg_t <= 0.0:
 			overlay.notify("Çanta dolu! Bir eşya giy ya da at.", Color("#ff6b6b"))
+			Ses.play("ui_error")
 			full_msg_t = 3.0
 		return
 	var nd: Node3D = L["node"]
 	hero.bag.append(L["item"])
+	Ses.play("loot_rare" if int(L["item"]["rarity"]) >= 3 else "loot")
 	_announce_item(L["item"], nd.position)
 	nd.queue_free()
 	loots.erase(L)
@@ -2199,6 +2282,7 @@ func use_potion(i: int) -> void:
 		return
 	if p == "parsomen":
 		hero.potions[p] -= 1
+		Ses.play("teleport")
 		_burst(hero.position + Vector3(0, 1, 0), Color("#b98bff"), 30)
 		_recall()
 		return
@@ -2212,6 +2296,7 @@ func use_potion(i: int) -> void:
 		return
 	hero.potions[p] -= 1
 	potion_cd = 1.0
+	Ses.play("potion")
 	if p == "can":
 		_heal(hero.max_hp() * 0.4)
 		_burst(hero.position + Vector3(0, 1, 0), Color("#ff6b6b"), 16)
@@ -2293,6 +2378,7 @@ func damage_hero(dmg: float) -> void:
 	hero.hp -= dmg
 	hero.regen_wait = 4.0
 	hero.hurt_t = 0.15
+	Ses.play("hero_hurt", -3.0, 0.1, 0.2)
 	overlay.pop_text(hero.position + Vector3(0, 2.1, 0), str(int(dmg)), Color("#ff5a5a"), false)
 	if hero.hp <= 0.0:
 		_die()
@@ -2300,6 +2386,7 @@ func damage_hero(dmg: float) -> void:
 
 func _die() -> void:
 	dead = true
+	Ses.play("hero_die")
 	dash_t = 0.0
 	slam_t = 0.0
 	hero.hp = 0.0
@@ -2411,6 +2498,7 @@ func _btn(t: String, col := GOLD) -> Button:
 	b.custom_minimum_size = Vector2(0, 62)
 	b.add_theme_font_size_override("font_size", 24)
 	_paint_btn(b, col)
+	b.pressed.connect(func(): Ses.play("ui_click", -4.0, 0.03))
 	return b
 
 func _paint_btn(b: Button, col: Color) -> void:
@@ -2634,6 +2722,7 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	hero.mana = hero.max_mana()
 	hero.position = zone_spawn()
 	hero.facing = 0.0 if zone == "cayir" else PI
+	hero.footsteps = true
 	_update_hero_light()
 	menu.hide()
 	name_edit.release_focus()
@@ -2783,6 +2872,7 @@ func _wing_pay() -> void:
 	if ws.is_empty() or ws["type"] != "pay" or hero.gold < int(ws["count"]):
 		return
 	hero.gold -= int(ws["count"])
+	Ses.play("buy")
 	_wing_advance()
 	if qs["wactive"]:
 		_show_wing_talk()
@@ -2799,6 +2889,7 @@ func _wing_advance() -> void:
 		qs["wstep"] = 0
 		var stg: Dictionary = Wings.STAGES[int(qs["wing"])]
 		hero.set_wing(int(qs["wing"]))
+		Ses.play("wing", 0.0, 0.0)
 		overlay.banner("YENİ KANAT!", "%s  ·  yürüme hızı +%%%d, atılma +%%%d" % [stg["name"], stg["spd"], stg["dash"]], Color("#e0b3ff"))
 		_burst(hero.position + Vector3(0, 1.4, 0), stg["col"], 60)
 		shake = 0.3

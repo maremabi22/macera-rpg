@@ -61,6 +61,8 @@ var act := ""
 var _prev := {}
 var two_hand := false
 var wing := 0              # kanat aşaması (0 = yok)
+var footsteps := false     # adım sesi (sadece oyuncunun karakterinde)
+var _step_t := 0.0
 var wing_node: Node3D
 var wing_t := 0.0
 var aura := -1             # aura kademesi
@@ -479,6 +481,11 @@ func _process(dt: float) -> void:
 		model.rotation.y = (1.0 - spin_t / SPIN_TIME) * TAU * 2.0
 	else:
 		model.rotation.y = 0.0
+	if footsteps and moving and act_t <= 0.0:
+		_step_t -= dt
+		if _step_t <= 0.0:
+			_step_t = 0.3
+			Ses.play("step", -2.0, 0.1)
 	if wing_node != null:
 		wing_t += dt * (9.0 if moving else 2.2)
 		Wings.flap(wing_node, wing_t, 0.35 if moving else 0.12)
