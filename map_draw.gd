@@ -51,6 +51,14 @@ static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2
 		ci.draw_line(to_s.call(d * float(pa[1])), to_s.call(d * float(pa[2])), dirt, maxf(2.0, 3.2 * scale))
 	if game.walk.is_empty():
 		ci.draw_circle(center, (11.0 if game.zone == "cayir" else 8.0) * scale, dirt)
+	# canavar avlanma alanları
+	for cp in game.camps:
+		var cs: Vector2 = to_s.call(cp["c"])
+		var cr2 := float(cp["r"]) * scale
+		ci.draw_circle(cs, cr2, Color(0.85, 0.2, 0.15, 0.22))
+		ci.draw_arc(cs, cr2, 0, TAU, 32, Color(0.9, 0.25, 0.2, 0.8), 1.5)
+		if not mini:
+			_label(ci, cs, "%s Sv.%d-%d" % [cp["name"], cp["lv"][0], cp["lv"][1]], 14, Color("#ffd9a0"))
 	# evler
 	for h in game.map_houses:
 		var hp: Vector2 = to_s.call(h)

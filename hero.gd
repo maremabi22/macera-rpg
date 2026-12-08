@@ -72,7 +72,7 @@ var aura_parts: CPUParticles3D
 # Game Master
 var gm := false            # GM mi (kozmik görünüş + güçler)
 var gm_god := true         # ölümsüzlük
-var gm_oneshot := true     # tek vuruş
+var gm_oneshot := false     # tek vuruş
 var gm_fast := false       # hızlı koşu
 var fly := false           # uçma (engellerin üstünden geçer)
 var gm_node: Node3D        # taç ve dönen küreler
@@ -202,8 +202,23 @@ func _after_gear_change() -> void:
 	hp = minf(hp, max_hp())
 	apply_gear()
 
+const MAX_LEVEL := 100
+
+## Seviye atlamak için gereken EXP. Üç dilim var:
+##   1-58: normal yükselir, 59-71: 3 kat yavaş, 72-100: 8 kat yavaş.
+## (Kabaca: kendi seviyendeki bir canavar barın şu kadarını doldurur → Sv.1 ≈ %8, Sv.30 ≈ %3,
+##  Sv.60 ≈ %0.7, Sv.80 ≈ %0.2)
+static func xp_for(lv: int) -> int:
+	var L := float(lv)
+	var kills := 12.0 + L * 0.8
+	if lv >= 72:
+		kills *= 8.0
+	elif lv >= 59:
+		kills *= 3.0
+	return int(kills * (6.0 + L * 4.0))
+
 func xp_need() -> int:
-	return int(20.0 * pow(level, 1.5))
+	return xp_for(level)
 
 
 func setup(g: String, nm: String, c := "savasci") -> void:

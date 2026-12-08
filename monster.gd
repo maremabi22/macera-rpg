@@ -22,6 +22,8 @@ var size_k := 1.0
 var display_name := ""
 
 var home := Vector3.ZERO
+var camp_c := Vector3.ZERO   # bağlı olduğu avlanma alanının merkezi
+var camp_r := 0.0            # alanın yarıçapı (0 = alan yok)
 var state := "idle"  # idle, chase, return, dead
 var target := Vector3.ZERO
 var wait := 0.0
@@ -118,6 +120,13 @@ func setup(k: String, lv: int, el: bool) -> void:
 	xp_val = int(6.0 + L * 4.0 * (1.3 if aggressive else 1.0))
 	if is_boss:
 		xp_val = 300 if k == "kral_sumuk" else 1500
+	# denge: canavarlar daha dayanıklı (seviye arttıkça can çarpanı büyür), boss biraz daha zor
+	if is_boss:
+		max_hp *= 1.35
+		atk *= 1.1
+	else:
+		max_hp *= 1.8 + L * 0.05
+		atk *= 1.15
 	if el:
 		max_hp *= 3.0
 		atk *= 1.5
@@ -337,7 +346,8 @@ func tick(dt: float, hero: Hero, game) -> void:
 	to_h.y = 0.0
 	var dh := to_h.length()
 	if state == "chase":
-		if not hero.alive or position.distance_to(home) > (28.0 if is_boss else 20.0):
+		if not hero.alive or position.distance_to(home) > (28.0 if is_boss else 20.0) \
+				or (camp_r > 0.0 and position.distance_to(camp_c) > camp_r + 3.0):
 			state = "return"
 		elif hero.stealth_t > 0.0:
 			# görünmez kahramanı kaybetti: olduğu yerde dolaşır
@@ -358,11 +368,14 @@ func tick(dt: float, hero: Hero, game) -> void:
 		if position.distance_to(home) < 1.0:
 			state = "idle"
 	else:
-		if aggressive and hero.targetable() and dh < (13.0 if is_boss else 6.5):
+		if aggressive and hero.targetable() and dh < (13.0 if is_boss else 6.5) \
+				and (camp_r <= 0.0 or hero.position.distance_to(camp_c) < camp_r + 2.0):
 			state = "chase"
 		wait -= dt
 		if wait <= 0.0:
 			target = home + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+			if camp_r > 0.0 and target.distance_to(camp_c) > camp_r - 0.8:
+				target = camp_c + (target - camp_c).limit_length(camp_r - 0.8)
 			wait = randf_range(2.0, 5.0)
 		if position.distance_to(target) > 0.3:
 			moving = _move_to(target, speed * 0.45, dt, game)

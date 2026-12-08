@@ -138,3 +138,12 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Menüde ve Ayarlar'da "☁ Online kayıt" düğmesi: giriş yap, hesap aç, şimdi kaydet, çıkış yap, hesabı sil.
 - Kurulum: Supabase'de proje aç → `supabase.sql` dosyasını SQL Editor'de çalıştır → Authentication → Sign In / Providers → Email → "Confirm email" kapat → proje adresi ve "anon public" anahtarı `online.gd` içindeki `SUPABASE_URL` ve `ANON_KEY` satırlarına yazılır.
 - Dosyalar: `online.gd` (sunucuyla konuşma), `account_ui.gd` (hesap penceresi), `supabase.sql` (tablo ve güvenlik kuralları), `test/online.gd` (sahte sunucuyla test).
+
+## Denge ve gerçek eşya simgeleri (v3.1)
+- **Avlanma alanları**: canavarlar artık haritaya rastgele dağılmıyor; her bölgede adı ve seviyesi yazan alanlar var (ör. "Sümük Çayırı Sv.1-2", "Kurt İni Sv.10-11"). Yerde kırmızı halka ile çizilir, haritada da görünür. Canavarlar alanın içinde doğar, dolaşır ve kovalarken alanın dışına çıkmaz.
+- **Canavarlar daha dayanıklı**: can seviyeye göre ~1.85×–2.8× arttı, saldırı %15 arttı. Boss'lar %35 daha fazla cana ve %10 daha güçlü saldırıya sahip.
+- **Can barları** yakındaki her canavarda görünür ve "can / en yüksek can" sayısını yazar; elitlerin barı daha geniştir.
+- **Seviye atlama yavaşladı** (en yüksek seviye 100). Üç dilim: 1–58 normal, 59–71 üç kat, 72–100 sekiz kat daha fazla EXP ister. EXP barı yüzde olarak gösterilir (ör. EXP %12.45).
+- **Eşya düşmesi azaldı**: sıradan canavar %3 (eskiden %10), elit %35 (eskiden her zaman), boss 2 eşya (eskiden 3).
+- **GM tek vuruş** varsayılan olarak kapalı (GM panelinden açılır).
+- **Gerçek eşya simgeleri**: çantada ve tüccarda eşyalar artık düz çizim değil, karakterin elindeki/üstündeki modelin aynısı (kılıç, asa, hançer, kask, şapka, pelerin, bot, eldiven, kolye, yüzük). Renkleri nadirliğe göre değişir, destansı ve efsanevi eşyalar parlar. Dosya: `item_icons.gd`.

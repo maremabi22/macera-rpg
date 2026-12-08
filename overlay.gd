@@ -116,8 +116,11 @@ func _draw() -> void:
 		_text_c(sp + Vector2(0, -12), "%s  Sv.%d" % [m.display_name, m.level], 16, col)
 		if m.stun_t > 0.0:
 			_text_c(sp + Vector2(0, -34), "Sersem", 16, GOLD)
-		if m.hp < m.max_hp and not m.is_boss:
-			_bar(sp + Vector2(-32, -4), Vector2(64, 8), m.hp / m.max_hp, Color("#e74c3c"))
+		if not m.is_boss and (m.hp < m.max_hp or wp.distance_to(hero.position) < 14.0):
+			# bar genişliği canavarın gücüne göre: elitler geniş, sayı her zaman yazılı
+			var w := 96.0 if m.elite else 74.0
+			_bar(sp + Vector2(-w / 2, -4), Vector2(w, 11), m.hp / m.max_hp, Color("#e74c3c"))
+			_text_c(sp + Vector2(0, 6), "%d / %d" % [ceili(m.hp), ceili(m.max_hp)], 11, Color.WHITE)
 	# uçan hasar yazıları
 	for p in pops:
 		var wp: Vector3 = p["p"] + Vector3(0, float(p["t"]) * 1.3, 0)
@@ -177,7 +180,10 @@ func _hud(h: Hero) -> void:
 	_bar(Vector2(x + 18, y + 78), Vector2(304, 20), h.mana / h.max_mana(), Color("#3a6cf0"))
 	_text_c(Vector2(x + 170, y + 94), "Mana %d / %d" % [int(h.mana), int(h.max_mana())], 14, Color.WHITE)
 	_bar(Vector2(x + 18, y + 106), Vector2(304, 18), float(h.xp) / h.xp_need(), Color("#b98bff"))
-	_text_c(Vector2(x + 170, y + 121), "EXP %d / %d" % [h.xp, h.xp_need()], 14, Color.WHITE)
+	if h.level >= Hero.MAX_LEVEL:
+		_text_c(Vector2(x + 170, y + 121), "EN YÜKSEK SEVİYE", 14, Color.WHITE)
+	else:
+		_text_c(Vector2(x + 170, y + 121), "EXP %%%.2f" % (100.0 * h.xp / h.xp_need()), 14, Color.WHITE)
 	_quest_tracker(Vector2(x, y + 176))
 	draw_coin(self, Vector2(x + 30, y + 146), 9.0)
 	_text_l(Vector2(x + 46, y + 153), "%d altın" % h.gold, 18, GOLD)

@@ -80,6 +80,7 @@ var map_ui: MapUI
 func _ready() -> void:
 	randomize()
 	_build_env()
+	add_child(ItemIcons.new())   # eşya simgelerini 3D modelden çizen yardımcı
 	island = Island.new()
 	island.game = self
 	island.st = Island.fresh()
@@ -269,6 +270,7 @@ var paths: Array = []        # [açı, başlangıç, bitiş] (merkezden metre)
 var clear_r := 18.0          # merkezdeki açıklık (köy meydanı / kamp)
 var map_houses: Array = []   # haritada gösterilecek evler
 var keep_clear: Array = []   # ağaç dikilmeyecek alanlar: [merkez, yarıçap]
+var camps: Array = []        # canavar avlanma alanları: {c, r, lv, kinds, n, name}
 var ambient: Ambient         # kelebekler, kuşlar, ateş böcekleri, yarasalar
 var grass_nodes: Array = []  # çimen tutamları (düşük grafikte gizlenir)
 var spinners: Array = []     # dönen parçalar (yel değirmeni): [düğüm, eksen, hız]
@@ -338,6 +340,7 @@ func _load_zone(z: String) -> void:
 	gates.clear()
 	map_houses.clear()
 	keep_clear.clear()
+	camps.clear()
 	spinners.clear()
 	grass_nodes.clear()
 	merchants.clear()
@@ -455,7 +458,8 @@ func _build_cayir() -> void:
 	var mill := mdir * 32.0
 	var pond_a := 0.3 + PI * 0.25
 	var pond := Vector2(sin(pond_a), cos(pond_a)) * 31.0
-	_build_ground(z, [[mill, 4.5], [pond, 9.0]], 12.5, 1)
+	_plan_camps(CAMPS_CAYIR, [[mill, 13.0], [pond, 11.0]])
+	_build_ground(z, [[mill, 4.5], [pond, 9.0]] + _camp_circles(), 12.5, 1)
 	_pond(pond)
 	var houses := ["building_tavern_blue", "building_home_A_blue", "building_blacksmith_blue", "building_home_B_blue"]
 	for i in 4:
@@ -494,7 +498,8 @@ func _build_orman() -> void:
 	paths = [[-PI / 2, 0.0, 112.0], [0.0, 8.0, 70.0], [PI * 0.75, 8.0, 62.0]]
 	var z: Dictionary = ZONES["orman"]
 	var grave := Vector2(sin(1.1), cos(1.1)) * 36.0
-	_build_ground(z, [[Vector2(-101, -2), 7.5], [grave, 7.0]], 8.0, 0)
+	_plan_camps(CAMPS_ORMAN, [[grave, 9.0], [Vector2(-101, -2), 14.0], [Vector2.ZERO, 8.0]])
+	_build_ground(z, [[Vector2(-101, -2), 7.5], [grave, 7.0]] + _camp_circles(), 8.0, 0)
 	# orman ortasında eski taş halka ve parlayan rün dairesi
 	for i in 8:
 		var a := i * TAU / 8.0
@@ -1339,7 +1344,7 @@ func _rocks(n: int, tint: Color) -> void:
 	for i in n:
 		var a := randf() * TAU
 		var p := Vector2(sin(a), cos(a)) * randf_range(14, 115)
-		if _near_path(p, 3.0):
+		if _near_path(p, 3.0) or _in_camp(p, 0.75):
 			continue
 		var s := randf_range(4.5, 9.0) if randf() < 0.85 else randf_range(10.0, 14.0)
 		xf[ROCKS.pick_random()].append(Decor.xform(Vector3(p.x, -0.05, p.y), randf() * TAU, s, randf_range(1.0, 1.6)))
@@ -1438,7 +1443,7 @@ func _plant_trees(types: Array, n: int, rmin: float, tint: Color, dead_tint: Col
 	while placed < n:
 		var a := randf() * TAU
 		var p := Vector2(sin(a), cos(a)) * randf_range(rmin, 117)
-		if _near_path(p, 3.5):
+		if _near_path(p, 3.5) or _in_camp(p, 0.8):
 			continue
 		var roll := randf()
 		for t in types:
@@ -1813,42 +1818,125 @@ func _update_telegraphs(dt: float) -> void:
 			telegraphs.remove_at(i)
 
 
-func _spawn_monsters() -> void:
-	var n := 0
-	var count := 70 if zone == "cayir" else 64
-	while n < count:
-		var a := randf() * TAU
-		var r := randf_range(24, 112) if zone == "cayir" else randf_range(10, 112)
-		var p := Vector3(sin(a), 0, cos(a)) * r
-		var lv: int
-		var kinds: Array
-		if zone == "orman":
-			var dg := p.distance_to(zone_spawn())
-			if dg < 22.0:
+# ---------------- Canavar avlanma alanları ----------------
+# Her alan: [başlangıç noktasına uzaklık, en düşük sv, en yüksek sv, türler, sayı, ad]
+const CAMPS_CAYIR := [
+	[30.0, 1, 2, ["sumuk"], 8, "Sümük Çayırı"],
+	[40.0, 2, 3, ["sumuk", "tavsan"], 8, "Sümük Çayırı"],
+	[50.0, 3, 4, ["tavsan", "sumuk"], 8, "Tavşan Bayırı"],
+	[60.0, 4, 5, ["tavsan"], 7, "Tavşan Bayırı"],
+	[70.0, 5, 6, ["mantar", "tavsan"], 8, "Mantar Korusu"],
+	[80.0, 6, 7, ["mantar"], 7, "Mantar Korusu"],
+	[92.0, 7, 8, ["kaplumbaga", "mantar"], 7, "Kaplumbağa Kıyısı"],
+	[104.0, 9, 10, ["kaplumbaga", "mantar"], 7, "Kaplumbağa Kıyısı"],
+]
+const CAMPS_ORMAN := [
+	[34.0, 10, 11, ["kurt"], 7, "Kurt İni"],
+	[50.0, 11, 12, ["orumcek", "kurt"], 7, "Örümcek Yuvası"],
+	[66.0, 12, 14, ["kurt", "orumcek"], 7, "Kurt İni"],
+	[84.0, 14, 15, ["zmantar", "orumcek"], 7, "Zehirli Mantarlık"],
+	[102.0, 15, 17, ["orumcek", "zmantar"], 7, "Örümcek Yuvası"],
+	[124.0, 17, 18, ["zmantar", "kurt"], 7, "Zehirli Mantarlık"],
+	[150.0, 19, 20, ["orumcek", "zmantar", "kurt"], 8, "Karanlık Koru"],
+]
+const CAMP_R := 9.0
+
+
+## Avlanma alanlarının yerini seçer (yollardan, kapılardan ve diğer alanlardan uzak).
+## Hep aynı tohumla seçilir: alanlar her girişte aynı yerde olur.
+func _plan_camps(specs: Array, avoid: Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(zone + "_kamp")
+	var ref := Vector2(zone_spawn().x, zone_spawn().z)
+	for sp in specs:
+		var best := Vector2.ZERO
+		var best_err := 1e9
+		for t in 600:
+			var a := rng.randf() * TAU
+			var p := Vector2(sin(a), cos(a)) * rng.randf_range(20.0, 104.0)
+			var err := absf(p.distance_to(ref) - float(sp[0]))
+			if err > 8.0 or err >= best_err or not _camp_ok(p, avoid):
 				continue
-			lv = clampi(10 + int((dg - 22.0) / 9.0), 10, 20)
-			if lv <= 13:
-				kinds = ["kurt", "orumcek"]
-			elif lv <= 17:
-				kinds = ["kurt", "orumcek", "zmantar"]
-			else:
-				kinds = ["orumcek", "zmantar", "kurt"]
-		else:
-			lv = clampi(1 + int((r - 22.0) / 10.0), 1, 10)
-			if lv <= 3:
-				kinds = ["sumuk", "sumuk", "tavsan"]
-			elif lv <= 6:
-				kinds = ["tavsan", "mantar", "sumuk"]
-			else:
-				kinds = ["mantar", "kaplumbaga"]
-		var m := Monster.new()
-		m.setup(kinds.pick_random(), lv, randf() < 0.07)
-		m.home = resolve(p, m.radius)
-		m.position = m.home
-		m.target = m.home
-		world.add_child(m)
-		monsters.append(m)
-		n += 1
+			best = p
+			best_err = err
+		if best_err > 1e8:
+			continue
+		camps.append({"c": best, "r": CAMP_R, "lv": [int(sp[1]), int(sp[2])], "kinds": sp[3], "n": int(sp[4]), "name": str(sp[5])})
+
+
+func _camp_ok(p: Vector2, avoid: Array) -> bool:
+	var R := CAMP_R
+	if p.length() < clear_r + R + 2.0:
+		return false
+	for pa in paths:
+		var d := Vector2(sin(pa[0]), cos(pa[0]))
+		var along := p.dot(d)
+		if along > float(pa[1]) - R and along < float(pa[2]) + R and absf(p.cross(d)) < R + 2.5:
+			return false
+	for av in avoid:
+		if p.distance_to(av[0]) < float(av[1]) + R:
+			return false
+	for cp in camps:
+		if p.distance_to(cp["c"]) < R * 2.0 + 6.0:
+			return false
+	return true
+
+
+func _camp_circles() -> Array:
+	var out: Array = []
+	for cp in camps:
+		out.append([cp["c"], 3.0])
+	return out
+
+
+func _in_camp(p: Vector2, k: float) -> bool:
+	for cp in camps:
+		if p.distance_to(cp["c"]) < float(cp["r"]) * k:
+			return true
+	return false
+
+
+## Alan sınırı (yerde soluk kırmızı halka) ve tabela.
+func _camp_marker(cp: Dictionary) -> void:
+	var c: Vector2 = cp["c"]
+	var tm := TorusMesh.new()
+	tm.inner_radius = float(cp["r"]) - 0.18
+	tm.outer_radius = float(cp["r"])
+	tm.rings = 64
+	var ring := MeshInstance3D.new()
+	ring.mesh = tm
+	ring.material_override = _glow_mat(Color(0.85, 0.2, 0.15, 0.35))
+	ring.scale = Vector3(1, 0.05, 1)
+	ring.position = Vector3(c.x, 0.04, c.y)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(ring)
+	var lb := Label3D.new()
+	lb.text = "%s\nSv.%d-%d" % [cp["name"], cp["lv"][0], cp["lv"][1]]
+	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lb.pixel_size = 0.012
+	lb.font_size = 48
+	lb.outline_size = 12
+	lb.modulate = Color("#ffd9a0")
+	lb.position = Vector3(c.x, 3.6, c.y)
+	world.add_child(lb)
+
+
+func _spawn_monsters() -> void:
+	for cp in camps:
+		_camp_marker(cp)
+		var c: Vector2 = cp["c"]
+		for i in int(cp["n"]):
+			var a := randf() * TAU
+			var p := c + Vector2(sin(a), cos(a)) * sqrt(randf()) * (float(cp["r"]) - 1.2)
+			var m := Monster.new()
+			m.setup((cp["kinds"] as Array).pick_random(), randi_range(cp["lv"][0], cp["lv"][1]), randf() < 0.07)
+			m.camp_c = Vector3(c.x, 0, c.y)
+			m.camp_r = float(cp["r"])
+			m.home = resolve(Vector3(p.x, 0, p.y), m.radius)
+			m.position = m.home
+			m.target = m.home
+			world.add_child(m)
+			monsters.append(m)
 
 
 # ---------------- Geçit kapıları ----------------
@@ -2518,9 +2606,11 @@ func _monster_killed(m: Monster) -> void:
 
 
 func add_xp(gain: int) -> void:
+	if hero.level >= Hero.MAX_LEVEL:
+		return
 	hero.xp += gain
 	var up := false
-	while hero.xp >= hero.xp_need():
+	while hero.xp >= hero.xp_need() and hero.level < Hero.MAX_LEVEL:
 		hero.xp -= hero.xp_need()
 		hero.level += 1
 		up = true
@@ -2542,14 +2632,13 @@ func add_xp(gain: int) -> void:
 # ---------------- Eşya düşürme ve toplama ----------------
 func _roll_drops(m: Monster) -> void:
 	if m.is_boss:
-		for i in 3:
-			var a := i * TAU / 3.0
+		for i in 2:
+			var a := i * TAU / 2.0
 			_spawn_loot(resolve(m.position + Vector3(sin(a), 0, cos(a)) * 1.8, 0.3), Items.roll_boss(m.level))
 		return
 	var n := 0
-	if m.elite:
-		n = 1
-	elif randf() < 0.10:
+	# eşya düşme şansı: sıradan canavar %3, elit %35
+	if randf() < (0.35 if m.elite else 0.03):
 		n = 1
 	for i in n:
 		var p := m.position + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))

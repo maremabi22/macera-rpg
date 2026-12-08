@@ -16,6 +16,16 @@ func _init(sz: float = 76.0) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
+func _ready() -> void:
+	if ItemIcons.inst != null:
+		ItemIcons.inst.updated.connect(_on_icons)
+
+
+func _on_icons() -> void:
+	if item != null:
+		queue_redraw()
+
+
 func set_item(it) -> void:
 	item = it
 	queue_redraw()
@@ -45,7 +55,14 @@ func _draw() -> void:
 		sb.border_color = Color(1, 1, 1, 0.08)
 		sb.set_border_width_all(2)
 	draw_style_box(sb, r)
-	if slot != "":
+	var tx: Texture2D = ItemIcons.tex(item) if item != null else null
+	if tx != null:
+		# eşyanın gerçek 3D görüntüsü (karakterin üstündekiyle aynı model ve renk)
+		var hl := Color(icon_col.r, icon_col.g, icon_col.b, 0.22)
+		draw_circle(r.get_center() - Vector2(0, 3), size.x * 0.34, hl)
+		var pad := size.x * 0.08
+		draw_texture_rect(tx, Rect2(Vector2(pad, pad - 3), size - Vector2(pad, pad) * 2.0), false)
+	elif slot != "":
 		Items.draw_icon(self, slot, r.get_center() - Vector2(0, 4 if item != null else 0), size.x * 0.27, icon_col)
 	if item != null:
 		var f := ThemeDB.fallback_font
