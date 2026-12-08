@@ -9,7 +9,7 @@ extends Node
 signal changed   # giriş durumu ya da son kayıt zamanı değişti
 
 const SUPABASE_URL := "https://zknocidcfybwnzkhgcwo.supabase.co"
-const ANON_KEY := ""          # Supabase → Project Settings → API → "anon public"
+const ANON_KEY := "sb_publishable_uE91qv9k7UjXTazpZH5gMw_1HrbXZt6"   # herkese açık anahtar (gizli değil)
 const HESAP_PATH := "user://hesap.cfg"
 const MAIL_DOMAIN := "@oyuncu.macerarpg.app"   # kullanıcı adı e-postaya çevrilir (e-posta gönderilmez)
 const PUSH_GAP := 45.0        # otomatik gönderim en sık bu kadar saniyede bir
@@ -202,7 +202,10 @@ func _request(path: String, method: int, body, auth: bool, extra: Array = []) ->
 	if auth:
 		await _ensure_token()
 	var headers := PackedStringArray(["apikey: " + api_key, "Content-Type: application/json"])
-	headers.append("Authorization: Bearer " + (access_token if auth and access_token != "" else api_key))
+	if auth and access_token != "":
+		headers.append("Authorization: Bearer " + access_token)
+	elif not api_key.begins_with("sb_"):
+		headers.append("Authorization: Bearer " + api_key)
 	for h in extra:
 		headers.append(h)
 	var req := HTTPRequest.new()
