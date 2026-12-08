@@ -69,6 +69,7 @@ var btn_f: Button
 var class_btns := {}
 var class_desc: Label
 var btn_cont: Button
+var acc_btn: Button
 var death_ui: Control
 var confirm_ui: Control
 var confirm_lbl: Label
@@ -137,6 +138,10 @@ func _ready() -> void:
 	sound_ui.game = self
 	ui.add_child(sound_ui)
 	sound_ui.hide()
+	account_ui = AccountUI.new()
+	account_ui.game = self
+	ui.add_child(account_ui)
+	account_ui.hide()
 	quest_ui = QuestUI.new()
 	quest_ui.game = self
 	ui.add_child(quest_ui)
@@ -1831,7 +1836,7 @@ func _update_audio() -> void:
 	sound_btn.offset_right = sound_btn.offset_left + 68.0
 	sound_btn.offset_top = 18.0
 	sound_btn.offset_bottom = 82.0
-	sound_btn.visible = not sound_ui.visible and not (in_game and (ui_open or dead))
+	sound_btn.visible = not sound_ui.visible and not account_ui.visible and not (in_game and (ui_open or dead))
 	if not playing:
 		Ses.music("menu")
 		Ses.ambience("")
@@ -2944,10 +2949,12 @@ func _build_menu(ui: CanvasLayer) -> void:
 	btn_cont = _btn("Devam et", Color("#3a8ee6"))
 	btn_cont.pressed.connect(_continue)
 	vb.add_child(btn_cont)
-	if str(saved.get("name", "")) != "":
-		btn_cont.text = "Devam et: %s (%s, Sv. %d)" % [saved["name"], Classes.get_data(str(saved["cls"]))["name"], int(saved["level"])]
-	else:
-		btn_cont.hide()
+	acc_btn = _btn("☁ Online kayıt", Color("#2f6f8f"))
+	acc_btn.add_theme_font_size_override("font_size", 20)
+	acc_btn.custom_minimum_size = Vector2(0, 48)
+	acc_btn.pressed.connect(open_account)
+	vb.add_child(acc_btn)
+	_refresh_continue()
 
 
 func _build_death(ui: CanvasLayer) -> void:
@@ -3128,7 +3135,7 @@ func _load() -> void:
 		}
 
 
-func _save() -> void:
+func _save(force := false) -> void:
 	if hero == null or not playing:
 		return
 	var cf := ConfigFile.new()
@@ -3146,12 +3153,97 @@ func _save() -> void:
 	cf.set_value("k", "pets", hero.pets)
 	cf.set_value("k", "pet", hero.pet)
 	cf.set_value("k", "potions", hero.potions)
+	cf.set_value("k", "saved_at", Time.get_unix_time_from_system())
 	cf.save(SAVE_PATH)
+	Online.push(cf.encode_to_text(), force)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_save()
+		_save(true)
+
+
+# ---------------- Online kayıt ----------------
+var account_ui: AccountUI
+var _account_from_settings := false
+
+## Telefondaki kayıt dosyasının metni (yoksa "").
+func local_save_text() -> String:
+	var cf := ConfigFile.new()
+	if cf.load(SAVE_PATH) != OK:
+		return ""
+	return cf.encode_to_text()
+
+
+## Bir kaydın kısa özeti: ad, sınıf, seviye, zaman.
+func save_summary(text: String) -> Dictionary:
+	var cf := ConfigFile.new()
+	if cf.parse(text) != OK:
+		return {"name": "?", "cls": "", "level": 0, "at": 0.0, "text": "okunamadı"}
+	var nm := str(cf.get_value("k", "name", "?"))
+	var cls := str(cf.get_value("k", "cls", "savasci"))
+	var lv := int(cf.get_value("k", "level", 1))
+	var at := float(cf.get_value("k", "saved_at", 0.0))
+	var t := "%s (%s, Sv. %d)" % [nm, Classes.get_data(cls)["name"], lv]
+	if at > 0.0:
+		var d := Time.get_datetime_dict_from_unix_time(int(at + Time.get_time_zone_from_system()["bias"] * 60))
+		t += "  ·  %02d.%02d %02d:%02d" % [d["day"], d["month"], d["hour"], d["minute"]]
+	return {"name": nm, "cls": cls, "level": lv, "at": at, "text": t}
+
+
+## Telefondaki kaydı buluta gönderir (oyundaysa önce güncel hali kaydeder).
+func push_save(force := false) -> void:
+	if playing:
+		_save(force)
+	else:
+		var t := local_save_text()
+		if t != "":
+			Online.push(t, force)
+
+
+## Buluttan gelen kaydı telefona yazar ve yükler.
+func apply_cloud_save(text: String) -> void:
+	var cf := ConfigFile.new()
+	if cf.parse(text) != OK:
+		return
+	cf.save(SAVE_PATH)
+	if playing:
+		# oyun sürerken: oyunu baştan aç, menüden "Devam et" ile buluttaki karakterle devam edilir
+		playing = false
+		get_tree().reload_current_scene()
+		return
+	_load()
+	_refresh_continue()
+
+
+func _refresh_continue() -> void:
+	if str(saved.get("name", "")) != "":
+		btn_cont.text = "Devam et: %s (%s, Sv. %d)" % [saved["name"], Classes.get_data(str(saved["cls"]))["name"], int(saved["level"])]
+		btn_cont.show()
+	else:
+		btn_cont.hide()
+	if acc_btn != null:
+		acc_btn.text = "☁ Online kayıt: " + (Online.username if Online.logged_in() else "giriş yapılmadı")
+
+
+func open_account(from_settings := false) -> void:
+	_account_from_settings = from_settings
+	if from_settings:
+		sound_ui.hide()
+	elif playing:
+		ui_open = true
+		_freeze_input()
+	account_ui.open()
+
+
+func close_account() -> void:
+	account_ui.hide()
+	_refresh_continue()
+	if _account_from_settings:
+		sound_ui.refresh()
+		sound_ui.show()
+	elif playing:
+		ui_open = false
 
 
 

@@ -131,3 +131,10 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - **Ayarlar** (⚙ düğmesi; menüde sol üstte, oyunda çantanın solunda): müzik ve efekt sesi, **kamera uzaklığı** (Çok yakın → Çok uzak), **kamera açısı** (Alçak → Tepeden), **grafik** (Yüksek / Düşük: düşükte gölgeler ve çimenler kapanır, telefon daha az yorulur), **ekran sarsıntısı** (Açık / Kapalı). Ayarlar telefonda saklanır. Kamera varsayılan olarak eskisinden biraz daha uzakta.
 - **Görev okları**: mini haritada (ve büyük haritada) aldığın görevin nerede tamamlanacağını küçük zıplayan bir ok gösterir. Hikaye görevi altın, av görevi mavi, kanat görevi mor. Hedef mini haritanın dışındaysa ok kenarda o yönü gösterir; hedef başka bölgedeyse oraya giden kapıyı gösterir.
 - **Dükkân**: "Satın al" ve "Evcil Hayvan" listeleri artık parmakla yukarı aşağı kaydırılıyor. Kaydırırken yanlışlıkla satın alma olmaz.
+
+## Online kayıt (v2.5)
+- Kullanıcı adı + şifreyle hesap (e-posta gerekmez). Karakter kaydı otomatik olarak buluta (Supabase) gönderilir: oyun kaydedildikçe en sık 45 saniyede bir, oyundan çıkarken hemen.
+- Yeni telefonda aynı hesapla giriş yapınca buluttaki karakter yüklenir. Telefonda başka bir karakter varsa hangisinin kalacağı sorulur.
+- Menüde ve Ayarlar'da "☁ Online kayıt" düğmesi: giriş yap, hesap aç, şimdi kaydet, çıkış yap, hesabı sil.
+- Kurulum: Supabase'de proje aç → `supabase.sql` dosyasını SQL Editor'de çalıştır → Authentication → Sign In / Providers → Email → "Confirm email" kapat → proje adresi ve "anon public" anahtarı `online.gd` içindeki `SUPABASE_URL` ve `ANON_KEY` satırlarına yazılır.
+- Dosyalar: `online.gd` (sunucuyla konuşma), `account_ui.gd` (hesap penceresi), `supabase.sql` (tablo ve güvenlik kuralları), `test/online.gd` (sahte sunucuyla test).

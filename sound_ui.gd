@@ -37,10 +37,19 @@ func _ready() -> void:
 	_choice_row(vb, "aci", "Kamera açısı")
 	_choice_row(vb, "kalite", "Grafik")
 	_choice_row(vb, "sarsinti", "Ekran sarsıntısı")
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	vb.add_child(hb)
+	var acc: Button = game._btn("☁ Online kayıt", Color("#2f6f8f"))
+	acc.custom_minimum_size = Vector2(0, 58)
+	acc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	acc.pressed.connect(game.open_account.bind(true))
+	hb.add_child(acc)
 	var close: Button = game._btn("Kapat", Color("#3a4152"))
 	close.custom_minimum_size = Vector2(0, 58)
+	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close.pressed.connect(game.close_sound)
-	vb.add_child(close)
+	hb.add_child(close)
 	refresh()
 
 
