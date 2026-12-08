@@ -21,6 +21,12 @@ var sell_info: Label
 var sell_common: Button
 var sel := -1
 var cur_tab := "buy"
+# parmakla kaydırma
+var scroll: ScrollContainer
+var _drag_i := -1
+var _drag_start := Vector2.ZERO
+var _dragged := false
+var _sv := 0.0
 
 
 func _ready() -> void:
@@ -77,6 +83,8 @@ func _ready() -> void:
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.mouse_filter = Control.MOUSE_FILTER_IGNORE   # kaydırmayı _input yapıyor
+	scroll = sc
 	buy_box.add_child(sc)
 	buy_list = VBoxContainer.new()
 	buy_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -182,6 +190,40 @@ func _fill_buy() -> void:
 		_buy_btn(row, Items.buy_price(it), _buy_item.bind(i))
 
 
+## Listeyi parmakla yukarı aşağı kaydırma. Parmak düğmenin üstünden başlasa da çalışır;
+## kaydırma yapıldıysa parmak kalkınca yanlışlıkla satın alma olmaz.
+func _input(ev: InputEvent) -> void:
+	if not visible or not buy_box.visible or scroll == null:
+		return
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			if scroll.get_global_rect().has_point(ev.position):
+				_drag_i = ev.index
+				_drag_start = ev.position
+				_dragged = false
+				_sv = scroll.scroll_vertical
+		elif ev.index == _drag_i:
+			_drag_i = -1
+	elif ev is InputEventScreenDrag and ev.index == _drag_i:
+		if not _dragged and ev.position.distance_to(_drag_start) > 14.0:
+			_dragged = true
+		if _dragged:
+			_sv = clampf(_sv - ev.relative.y, 0.0, maxf(0.0, buy_list.size.y - scroll.size.y))
+			scroll.scroll_vertical = int(_sv)
+	elif ev is InputEventMouseButton and ev.pressed and scroll.get_global_rect().has_point(ev.position):
+		# fare tekerleği (bilgisayarda deneme için)
+		if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			scroll.scroll_vertical += 60
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+			scroll.scroll_vertical -= 60
+
+
+func _guard(cb: Callable) -> Callable:
+	return func() -> void:
+		if not _dragged:
+			cb.call()
+
+
 func _row() -> HBoxContainer:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", _sb(Color(1, 1, 1, 0.05), 8))
@@ -195,7 +237,7 @@ func _row() -> HBoxContainer:
 func _buy_btn(row: HBoxContainer, price: int, cb: Callable) -> void:
 	var b: Button = game._btn("%d altın" % price, Color("#4cc26b") if hero.gold >= price else Color("#555a66"))
 	b.custom_minimum_size = Vector2(150, 56)
-	b.pressed.connect(cb)
+	b.pressed.connect(_guard(cb))
 	row.add_child(b)
 
 
@@ -262,15 +304,15 @@ func _fill_pets() -> void:
 		var b: Button
 		if owned and hero.pet == k:
 			b = game._btn("Yanında", Color("#3a8ee6"))
-			b.pressed.connect(_pet_toggle.bind(""))
+			b.pressed.connect(_guard(_pet_toggle.bind("")))
 		elif owned:
 			b = game._btn("Yanına al", Color("#4cc26b"))
-			b.pressed.connect(_pet_toggle.bind(k))
+			b.pressed.connect(_guard(_pet_toggle.bind(k)))
 		elif hero.level < int(d["lvl"]):
 			b = game._btn("Sv. %d" % int(d["lvl"]), Color("#555a66"))
 		else:
 			b = game._btn("%d altın" % int(d["price"]), Color("#4cc26b") if hero.gold >= int(d["price"]) else Color("#555a66"))
-			b.pressed.connect(_buy_pet.bind(k))
+			b.pressed.connect(_guard(_buy_pet.bind(k)))
 		b.custom_minimum_size = Vector2(150, 56)
 		row.add_child(b)
 	var hint := _lbl("Evcil hayvanın da sen yaratık yendikçe seviye atlar (en fazla senin seviyen kadar).\n\"Yanında\" tuşuna basarsan onu eve gönderirsin.", 16, Color(1, 1, 1, 0.6))

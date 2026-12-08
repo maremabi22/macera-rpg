@@ -18,6 +18,15 @@ const MUSIC := {
 
 var music_vol := 0.7
 var sfx_vol := 0.9
+# oyun ayarları (Ayarlar penceresi)
+const CAM_DISTS := [0.85, 1.0, 1.2, 1.4, 1.65]
+const CAM_DIST_NAMES := ["Çok yakın", "Yakın", "Normal", "Uzak", "Çok uzak"]
+const CAM_ANGLES := [36.0, 43.0, 52.0, 62.0]
+const CAM_ANGLE_NAMES := ["Alçak", "Normal", "Yüksek", "Tepeden"]
+var cam_dist := 2
+var cam_angle := 1
+var quality := 1        # 0: düşük, 1: yüksek
+var shake_on := true
 
 var history: Array = []   # son çalınan sesler (test için)
 var _cache := {}
@@ -169,6 +178,10 @@ func save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("ses", "muzik", music_vol)
 	cf.set_value("ses", "efekt", sfx_vol)
+	cf.set_value("oyun", "kamera", cam_dist)
+	cf.set_value("oyun", "aci", cam_angle)
+	cf.set_value("oyun", "kalite", quality)
+	cf.set_value("oyun", "sarsinti", shake_on)
 	cf.save(AYAR_PATH)
 
 func _load_settings() -> void:
@@ -176,4 +189,8 @@ func _load_settings() -> void:
 	if cf.load(AYAR_PATH) == OK:
 		music_vol = float(cf.get_value("ses", "muzik", music_vol))
 		sfx_vol = float(cf.get_value("ses", "efekt", sfx_vol))
+		cam_dist = clampi(int(cf.get_value("oyun", "kamera", cam_dist)), 0, CAM_DISTS.size() - 1)
+		cam_angle = clampi(int(cf.get_value("oyun", "aci", cam_angle)), 0, CAM_ANGLES.size() - 1)
+		quality = clampi(int(cf.get_value("oyun", "kalite", quality)), 0, 1)
+		shake_on = bool(cf.get_value("oyun", "sarsinti", shake_on))
 	_apply()

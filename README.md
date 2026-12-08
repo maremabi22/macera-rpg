@@ -126,3 +126,8 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - **Ortam canlıları**: çayırda kelebekler, yerde gagalayıp yaklaşınca kaçan kuşlar ve gökten geçen kuş sürüsü; ormanda ateş böcekleri; zindanda toz zerreleri ve yarasalar.
 - **Yaratıklar** daha detaylı: parlak sümükler, pembe kulaklı tavşanlar, kollu mantarlar, yeleli ve parlak gözlü kurtlar, eklemli bacaklı örümcekler, plakalı kaplumbağalar.
 - Yeni dosyalar: `decor.gd` (model yerleştirme), `ambient.gd` (ortam canlıları), `ground.gdshader`, `fade_tex.gdshader`, `grass.gdshader`, `portal.gdshader`, `runes.gdshader`. Modeller: `models/world/` (lisanslar aynı klasörde).
+
+## Ayarlar, görev okları, dükkân kaydırma (v2.4)
+- **Ayarlar** (⚙ düğmesi; menüde sol üstte, oyunda çantanın solunda): müzik ve efekt sesi, **kamera uzaklığı** (Çok yakın → Çok uzak), **kamera açısı** (Alçak → Tepeden), **grafik** (Yüksek / Düşük: düşükte gölgeler ve çimenler kapanır, telefon daha az yorulur), **ekran sarsıntısı** (Açık / Kapalı). Ayarlar telefonda saklanır. Kamera varsayılan olarak eskisinden biraz daha uzakta.
+- **Görev okları**: mini haritada (ve büyük haritada) aldığın görevin nerede tamamlanacağını küçük zıplayan bir ok gösterir. Hikaye görevi altın, av görevi mavi, kanat görevi mor. Hedef mini haritanın dışındaysa ok kenarda o yönü gösterir; hedef başka bölgedeyse oraya giden kapıyı gösterir.
+- **Dükkân**: "Satın al" ve "Evcil Hayvan" listeleri artık parmakla yukarı aşağı kaydırılıyor. Kaydırırken yanlışlıkla satın alma olmaz.

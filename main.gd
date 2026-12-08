@@ -3,7 +3,8 @@ extends Node3D
 
 const SAVE_PATH := "user://kayit.cfg"
 const WORLD_R := 120.0
-const CAM_OFF := Vector3(0, 8.5, 9.0)
+var CAM_OFF := Vector3(0, 8.5, 9.0)   # kamera kahramana göre nerede (Ayarlar'dan değişir)
+const CAM_BASE_DIST := 12.38
 const GOLD := Color("#ffd23f")
 
 var hero: Hero
@@ -128,7 +129,7 @@ func _ready() -> void:
 	shop_btn.pressed.connect(open_shop)
 	ui.add_child(shop_btn)
 	shop_btn.hide()
-	sound_btn = _btn("♪", Color("#3a4f7a"))
+	sound_btn = _btn("⚙", Color("#3a4f7a"))
 	sound_btn.add_theme_font_size_override("font_size", 34)
 	sound_btn.pressed.connect(open_sound)
 	ui.add_child(sound_btn)
@@ -219,6 +220,7 @@ var clear_r := 18.0          # merkezdeki açıklık (köy meydanı / kamp)
 var map_houses: Array = []   # haritada gösterilecek evler
 var keep_clear: Array = []   # ağaç dikilmeyecek alanlar: [merkez, yarıçap]
 var ambient: Ambient         # kelebekler, kuşlar, ateş böcekleri, yarasalar
+var grass_nodes: Array = []  # çimen tutamları (düşük grafikte gizlenir)
 var spinners: Array = []     # dönen parçalar (yel değirmeni): [düğüm, eksen, hız]
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
@@ -282,6 +284,7 @@ func _load_zone(z: String) -> void:
 	map_houses.clear()
 	keep_clear.clear()
 	spinners.clear()
+	grass_nodes.clear()
 	merchants.clear()
 	npcs.clear()
 	walk.clear()
@@ -1070,6 +1073,83 @@ func _give_reward(r: Dictionary) -> void:
 	add_xp(int(r.get("xp", 0)))
 
 
+# ---------------- Görev hedefi (haritadaki oklar) ----------------
+const MOB_ZONE := {"sumuk": "cayir", "tavsan": "cayir", "mantar": "cayir", "kaplumbaga": "cayir",
+	"kurt": "orman", "orumcek": "orman", "zmantar": "orman", "kral_sumuk": "magara", "kralice": "yuva"}
+const NPC_ZONE := {"muhtar": "cayir", "tuccar": "cayir", "usta": "cayir", "avci": "orman"}
+
+## Haritada gösterilecek görev hedefleri: [[dünya noktası (x, z), renk], ...]
+func quest_targets() -> Array:
+	var out: Array = []
+	if hero == null:
+		return out
+	var st := story_quest()
+	if qs["active"] and not st.is_empty():
+		var p = _goal_pos(st)
+		if p != null:
+			out.append([p, GOLD])
+	if not qs["rep"].is_empty():
+		var p = _goal_pos(qs["rep"])
+		if p != null:
+			out.append([p, Color("#7cc4ff")])
+	var ws := wing_step()
+	if not ws.is_empty():
+		var p = _goal_pos(ws)
+		if p != null:
+			out.append([p, Color("#e0b3ff")])
+	return out
+
+
+## Bir görev adımının bu bölgedeki hedef noktası; hedef başka bölgedeyse oraya giden kapı.
+func _goal_pos(q: Dictionary):
+	var t: String = q["type"]
+	if t == "talk" or t == "pay":
+		var id: String = "usta" if t == "pay" else str(q["target"])
+		for n in npcs:
+			if n["id"] == id:
+				var np: Vector3 = n["pos"]
+				return Vector2(np.x, np.z)
+		if id == "tuccar" and zone == "cayir" and not merchants.is_empty():
+			return Vector2(merchants[0].x, merchants[0].z)
+		return _gate_toward(NPC_ZONE.get(id, "cayir"))
+	if t == "visit":
+		return _gate_toward(str(q["target"]))
+	# kill / collect / boss: en yakın uygun yaratık
+	var k: String = q["target"]
+	var best: Monster = null
+	var bd := INF
+	for m in monsters:
+		if not m.is_alive():
+			continue
+		var ok := m.kind == k or (k == "elite" and m.elite) or (k == "any" and m.level >= hero.level - 6)
+		if ok:
+			var d := m.position.distance_squared_to(hero.position)
+			if d < bd:
+				bd = d
+				best = m
+	if best != null:
+		return Vector2(best.position.x, best.position.z)
+	if MOB_ZONE.has(k):
+		return _gate_toward(MOB_ZONE[k])
+	if k == "elite" or k == "any":
+		return _gate_toward("orman") if hero.level >= 10 else null
+	return null
+
+
+## Hedef bölgeye götüren kapının yeri (aynı bölgedeysek null).
+func _gate_toward(tz: String):
+	if tz == zone:
+		return null
+	for g in gates:
+		if g["to"] == tz:
+			return Vector2(g["pos"].x, g["pos"].z)
+	if is_dungeon() and not gates.is_empty():
+		return Vector2(gates[0]["pos"].x, gates[0]["pos"].z)
+	if ZONES[tz].get("dungeon", false):
+		return _gate_toward(str(ZONES[tz]["parent"]))
+	return null
+
+
 ## Ekrandaki görev takip yazıları: [yazı, renk]
 func quest_lines() -> Array:
 	var out: Array = []
@@ -1207,7 +1287,9 @@ func _grass(n: int, root: Color, tip: Color) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = sm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visible = Ses.quality == 1
 	world.add_child(mmi)
+	grass_nodes.append(mmi)
 
 
 func _dots(n: int, cols: Array, r: float, y: float, glow: bool) -> void:
@@ -1723,6 +1805,23 @@ func close_sound() -> void:
 	if playing:
 		ui_open = _sound_was_open
 
+## Ayarları uygular: kamera uzaklığı ve açısı, grafik kalitesi (gölge, çimen).
+func apply_settings() -> void:
+	var d: float = CAM_BASE_DIST * float(Ses.CAM_DISTS[Ses.cam_dist])
+	var a := deg_to_rad(float(Ses.CAM_ANGLES[Ses.cam_angle]))
+	CAM_OFF = Vector3(0, sin(a) * d, cos(a) * d)
+	var high := Ses.quality == 1
+	sun.shadow_enabled = high
+	sun.directional_shadow_max_distance = 45.0 * float(Ses.CAM_DISTS[Ses.cam_dist])
+	for gn in grass_nodes:
+		(gn as Node3D).visible = high
+	if playing and cam != null and hero != null:
+		cam.position = hero.position + CAM_OFF
+		cam.rotation = Vector3(-a, 0, 0)
+		for fm in fade_mats:
+			fm.set_shader_parameter("cam_pos", cam.position)
+
+
 func _update_audio() -> void:
 	# ses düğmesi: menüde sol üstte, oyunda çantanın solunda
 	var in_game := playing
@@ -1809,7 +1908,8 @@ func _process(dt: float) -> void:
 	cam.position = cam.position.lerp(hero.position + CAM_OFF, minf(1.0, dt * 6.0))
 	if shake > 0.0:
 		shake -= dt
-		cam.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.6
+		if Ses.shake_on:
+			cam.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.6
 	for fm in fade_mats:
 		fm.set_shader_parameter("hero_pos", hero.position)
 		fm.set_shader_parameter("cam_pos", cam.position)
@@ -2995,6 +3095,7 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	menu.hide()
 	name_edit.release_focus()
 	DisplayServer.virtual_keyboard_hide()
+	apply_settings()
 	cam.position = hero.position + CAM_OFF
 	cam.rotation = Vector3(-atan2(CAM_OFF.y, CAM_OFF.z), 0, 0)
 	playing = true

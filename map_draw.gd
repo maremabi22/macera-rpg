@@ -90,6 +90,24 @@ static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2
 		elif m.level >= hero.level + 3:
 			col = Color("#ff5a5a")
 		ci.draw_circle(mp, (4.5 if m.elite else 3.0) * (1.0 if mini else 1.2), col)
+	# görev hedefleri: haritada küçük zıplayan ok; harita dışındaysa kenarda yönü gösteren ok
+	var bob := sin(Time.get_ticks_msec() / 180.0) * 3.0
+	for qt in game.quest_targets():
+		var tp: Vector2 = to_s.call(qt[0])
+		var col: Color = qt[1]
+		var ak := 14.0 if mini else 18.0
+		var box := Rect2(Vector2(14, 14), c * 2.0 - Vector2(28, 46))
+		if mini and not box.has_point(tp):
+			var dir := (tp - c).normalized()
+			# merkezden çıkan ışının kutunun kenarına değdiği yer
+			var tx := INF if absf(dir.x) < 0.001 else (box.size.x / 2.0) / absf(dir.x)
+			var ty := INF if absf(dir.y) < 0.001 else (box.size.y / 2.0) / absf(dir.y)
+			var edge := c + dir * minf(tx, ty)
+			_arrow(ci, edge + dir * bob * 0.6, dir, ak * 1.2, col)
+		else:
+			ci.draw_circle(tp, ak * 0.32, Color(col, 0.45))
+			ci.draw_arc(tp, ak * 0.45, 0, TAU, 20, col, 2.5, true)
+			_arrow(ci, tp + Vector2(0, -ak * 0.7 + bob), Vector2.DOWN, ak * 1.2, col)
 	# kahraman (bakış yönünü gösteren ok)
 	var p: Vector2 = to_s.call(Vector2(hero.position.x, hero.position.z))
 	var f := Vector2(sin(hero.facing), cos(hero.facing))
@@ -98,6 +116,14 @@ static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2
 	var pts := PackedVector2Array([p + f * k, p - f * k * 0.6 + side * k * 0.7, p - f * k * 0.3, p - f * k * 0.6 - side * k * 0.7])
 	ci.draw_colored_polygon(pts, Color("#ffd23f"))
 	ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.1, 0.1, 0.1), 2.0, true)
+
+
+## Ucu tip noktasında, dir yönüne bakan küçük ok.
+static func _arrow(ci: CanvasItem, tip: Vector2, dir: Vector2, k: float, col: Color) -> void:
+	var side := Vector2(-dir.y, dir.x)
+	var pts := PackedVector2Array([tip, tip - dir * k + side * k * 0.6, tip - dir * k * 0.55, tip - dir * k - side * k * 0.6])
+	ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.05, 0.05, 0.05, 0.9), 3.0, true)
+	ci.draw_colored_polygon(pts, col)
 
 
 static func _label(ci: CanvasItem, pos: Vector2, text: String, fs: int, col: Color) -> void:
