@@ -8,7 +8,7 @@ extends Node
 
 signal changed   # giriş durumu ya da son kayıt zamanı değişti
 
-const SUPABASE_URL := ""      # örnek: "https://abcdefgh.supabase.co"
+const SUPABASE_URL := "https://zknocidcfybwnzkhgcwo.supabase.co"
 const ANON_KEY := ""          # Supabase → Project Settings → API → "anon public"
 const HESAP_PATH := "user://hesap.cfg"
 const MAIL_DOMAIN := "@oyuncu.macerarpg.app"   # kullanıcı adı e-postaya çevrilir (e-posta gönderilmez)
