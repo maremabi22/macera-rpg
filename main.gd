@@ -1268,8 +1268,8 @@ func _roll_drops(m: Monster) -> void:
 		return
 	var n := 0
 	if m.elite:
-		n = 2 if randf() < 0.5 else 1
-	elif randf() < 0.28:
+		n = 1
+	elif randf() < 0.10:
 		n = 1
 	for i in n:
 		var p := m.position + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))
