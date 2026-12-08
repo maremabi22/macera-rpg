@@ -609,7 +609,7 @@ func set_wing(stage: int) -> void:
 
 const AURA_SHADER := """
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec4 col : source_color;
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -684,6 +684,7 @@ func _sparkles(c: Color, amount: int, radius: float) -> CPUParticles3D:
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.disable_fog = true
 	m.albedo_color = c.lightened(0.3)
 	q.material = m
 	p.mesh = q

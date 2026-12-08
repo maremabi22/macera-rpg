@@ -189,23 +189,23 @@ func skills() -> Array:
 const ZONES := {
 	"cayir": {
 		"name": "Yeşil Çayır", "sub": "Seviye 1–10 bölgesi", "min_lvl": 1,
-		"ground": "#5aa33f", "patch": "#4e9437", "dirt": "#b08a55",
+		"ground": "#4f9535", "patch": "#2d6b23", "dirt": "#a37c4a", "plaza": "#8c8070", "speck": "#fff3a0", "fog": 0.0016,
 		"ambient": "#8fa6c8", "sun": 0.85, "sky_top": "#4f9be0", "sky_hor": "#cfe8f5",
 	},
 	"orman": {
 		"name": "Karanlık Orman", "sub": "Seviye 10–20 bölgesi", "min_lvl": 10,
-		"ground": "#2f5a31", "patch": "#274d2a", "dirt": "#6e5a3e",
+		"ground": "#33603a", "patch": "#1c3a23", "dirt": "#5e4a33", "speck": "#7dffd0", "fog": 0.0035, "fog_col": "#3d5260",
 		"ambient": "#5f6f96", "sun": 0.5, "sky_top": "#1f3552", "sky_hor": "#6f8794",
 	},
 	"magara": {
 		"name": "Sümük Mağarası", "sub": "Zindan  ·  Seviye 5–8", "min_lvl": 5, "dungeon": true, "parent": "cayir",
-		"ground": "#101014", "patch": "#18171d", "dirt": "#55525e", "wall": "#4b4854",
+		"ground": "#1a191f", "patch": "#0e0d12", "dirt": "#6a6672", "wall": "#4b4854", "fog": 0.012,
 		"ambient": "#4a4560", "sun": 0.12, "sky_top": "#050508", "sky_hor": "#0c0c12",
 		"mobs": ["sumuk", "sumuk", "mantar"], "lv": [5, 7], "boss": "kral_sumuk", "boss_lv": 8, "deco": "#5fd35f",
 	},
 	"yuva": {
 		"name": "Örümcek Yuvası", "sub": "Zindan  ·  Seviye 15–18", "min_lvl": 15, "dungeon": true, "parent": "orman",
-		"ground": "#0d0a10", "patch": "#151019", "dirt": "#4d4258", "wall": "#3d3346",
+		"ground": "#17121b", "patch": "#0b080e", "dirt": "#5c5068", "wall": "#3d3346", "fog": 0.012,
 		"ambient": "#4a3a5c", "sun": 0.12, "sky_top": "#050308", "sky_hor": "#0c0810",
 		"mobs": ["orumcek", "orumcek", "zmantar", "kurt"], "lv": [15, 17], "boss": "kralice", "boss_lv": 18, "deco": "#e8e0f0",
 	},
@@ -217,6 +217,9 @@ var gates: Array = []
 var paths: Array = []        # [açı, başlangıç, bitiş] (merkezden metre)
 var clear_r := 18.0          # merkezdeki açıklık (köy meydanı / kamp)
 var map_houses: Array = []   # haritada gösterilecek evler
+var keep_clear: Array = []   # ağaç dikilmeyecek alanlar: [merkez, yarıçap]
+var ambient: Ambient         # kelebekler, kuşlar, ateş böcekleri, yarasalar
+var spinners: Array = []     # dönen parçalar (yel değirmeni): [düğüm, eksen, hız]
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
 var sun: DirectionalLight3D
@@ -258,6 +261,11 @@ func _apply_env(z: Dictionary) -> void:
 	sky_mat.ground_horizon_color = Color(z["sky_hor"])
 	env.ambient_light_color = Color(z["ambient"])
 	sun.light_energy = z["sun"]
+	# uzaklar hafif sisli: dağlar derinlik kazanır
+	env.fog_enabled = float(z.get("fog", 0.0)) > 0.0
+	env.fog_density = float(z.get("fog", 0.0))
+	env.fog_light_color = Color(z.get("fog_col", z["sky_hor"])) if not z.get("dungeon", false) else Color("#07060a")
+	env.fog_sky_affect = 0.0
 
 
 ## Bir bölgeyi sıfırdan kurar (eski bölge silinir).
@@ -272,6 +280,8 @@ func _load_zone(z: String) -> void:
 	fade_mats.clear()
 	gates.clear()
 	map_houses.clear()
+	keep_clear.clear()
+	spinners.clear()
 	merchants.clear()
 	npcs.clear()
 	walk.clear()
@@ -279,6 +289,7 @@ func _load_zone(z: String) -> void:
 	projectiles.clear()
 	strikes.clear()
 	boss = null
+	ambient = null
 	zone = z
 	world = Node3D.new()
 	add_child(world)
@@ -291,6 +302,9 @@ func _load_zone(z: String) -> void:
 	else:
 		_build_cayir()
 		_spawn_monsters()
+	ambient = Ambient.new()
+	world.add_child(ambient)
+	ambient.setup(z, hero.position if hero != null else zone_spawn())
 	_update_hero_light()
 	_update_npc_marks()
 
@@ -348,22 +362,20 @@ func _glow_mat(col: Color) -> StandardMaterial3D:
 	return m
 
 
-func _build_ground(z: Dictionary) -> void:
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(340, 340)
-	var ground := _inst(pm, Color(z["ground"]), Vector3.ZERO)
-	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for i in 45:
-		var a := randf() * TAU
-		var p := Vector3(sin(a), 0, cos(a)) * randf_range(20, 130)
-		var d := _inst(_disc(randf_range(4, 10)), Color(z["patch"]), p + Vector3(0, 0.005, 0))
-		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+## Zemin: tek bir büyük düzlem; çimen, yollar ve meydan zemin shader'ında çizilir.
+## circles: [[merkez, yarıçap]] toprak açıklıklar.
+func _build_ground(z: Dictionary, circles: Array = [], plaza_r := 0.0, plaza_style := 0) -> void:
+	var segs: Array = []
 	for pa in paths:
-		var a: float = pa[0]
-		var from: float = pa[1]
-		var to: float = pa[2]
-		var mi := _inst(_box(Vector3(3.2, 0.04, to - from)), Color(z["dirt"]), Vector3(sin(a), 0, cos(a)) * (from + to) / 2.0 + Vector3(0, 0.015, 0))
-		mi.rotation.y = a
+		var d := Vector2(sin(pa[0]), cos(pa[0]))
+		segs.append([d * float(pa[1]), d * (float(pa[2]) + 3.0), 1.7])
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(460, 460)
+	var mi := MeshInstance3D.new()
+	mi.mesh = pm
+	mi.material_override = Decor.ground_mat(z, segs, circles, plaza_r, plaza_style)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(mi)
 
 
 func _build_cayir() -> void:
@@ -372,18 +384,36 @@ func _build_cayir() -> void:
 	var east := 0.3 + PI / 2
 	paths = [[0.3, 8.0, 54.0], [east, 8.0, 58.0], [north, 8.0, 112.0], [0.3 + PI * 1.5, 8.0, 54.0]]
 	var z: Dictionary = ZONES["cayir"]
-	_build_ground(z)
-	_inst(_disc(11.0), Color("#b8935a"), Vector3(0, 0.02, 0))
+	# köyün dışında yel değirmeni ve buğday tarlaları
+	var mill_a := 0.3 + PI * 0.75
+	var mdir := Vector2(sin(mill_a), cos(mill_a))
+	var mside := Vector2(mdir.y, -mdir.x)
+	var mill := mdir * 32.0
+	_build_ground(z, [[mill, 4.5]], 12.5, 1)
+	var houses := ["building_tavern_blue", "building_home_A_blue", "building_blacksmith_blue", "building_home_B_blue"]
 	for i in 4:
 		var a := 0.3 + PI / 4 + i * PI / 2
-		_house(Vector3(sin(a), 0, cos(a)) * 14.5, a + PI)
-	var well := CylinderMesh.new()
-	well.top_radius = 1.0
-	well.bottom_radius = 1.1
-	well.height = 0.9
-	_inst(well, Color("#9a9a9a"), Vector3(4, 0.45, -3))
-	_inst(_disc(0.85), Color("#3f8fd8"), Vector3(4, 0.92, -3))
-	_add_obstacle(Vector2(4, -3), 1.1)
+		_house(Vector3(sin(a), 0, cos(a)) * 15.5, a + PI, houses[i])
+	Decor.place(world, "building_well_blue", Vector3(4, 0, -3), 0.4, 3.4)
+	_add_obstacle(Vector2(4, -3), 1.2)
+	var wm := Decor.place(world, "building_windmill_blue", Vector3(mill.x, 0, mill.y), mill_a + PI, 6.5)
+	var fan := wm.find_child("building_windmill_top_fan_blue", true, false) as Node3D
+	if fan != null:
+		spinners.append([fan, Vector3(0, 0, 1), 0.8])
+	_add_obstacle(mill, 3.2)
+	map_houses.append(mill)
+	keep_clear.append([mill, 7.0])
+	for s in [-1.0, 1.0]:
+		var fp: Vector2 = mill + mside * 11.0 * s + mdir * 2.0
+		Decor.place(world, "building_grain", Vector3(fp.x, 0, fp.y), mill_a + PI / 2, 4.2, false)
+		keep_clear.append([fp, 6.5])
+	# meydan girişlerinde fener direkleri
+	for i in 4:
+		for s in [-1.0, 1.0]:
+			var a: float = 0.3 + i * PI / 2 + 0.3 * s
+			var lp := Vector3(sin(a), 0, cos(a)) * 12.8
+			Decor.place(world, "post_lantern", lp, a + PI / 2 * s, 1.0)
+			_add_obstacle(Vector2(lp.x, lp.z), 0.3)
 	_merchant(Vector3(-5.0, 0, -4.5), 0.5)
 	_npc("muhtar", Vector3(4.5, 0, -8.0), -0.5)
 	_npc("usta", Vector3(7.5, 0, 2.0), -1.9)
@@ -396,86 +426,256 @@ func _build_orman() -> void:
 	clear_r = 9.0
 	paths = [[-PI / 2, 0.0, 112.0], [0.0, 8.0, 70.0], [PI * 0.75, 8.0, 62.0]]
 	var z: Dictionary = ZONES["orman"]
-	_build_ground(z)
-	_inst(_disc(8.0), Color("#5c4a33"), Vector3(0, 0.02, 0))
-	# orman ortasında eski taş halka
+	var grave := Vector2(sin(1.1), cos(1.1)) * 36.0
+	_build_ground(z, [[Vector2(-101, -2), 7.5], [grave, 7.0]], 8.0, 0)
+	# orman ortasında eski taş halka ve parlayan rün dairesi
 	for i in 8:
 		var a := i * TAU / 8.0
 		var p := Vector3(sin(a), 0, cos(a)) * 6.5
-		_inst(_box(Vector3(0.9, 2.2 + (i % 2) * 0.8, 0.6)), Color("#6d7078"), p + Vector3(0, 1.2, 0)).rotation.y = a
+		if i % 3 == 2:
+			Decor.place(world, "dungeon/column.gltf.glb", p, a, 1.3)
+		else:
+			var pl := Decor.place(world, "pillar", p, a, 0.55)
+			pl.scale.y = 0.45 + (i % 2) * 0.2
 		_add_obstacle(Vector2(p.x, p.z), 0.6)
+	var rc := Decor.rune_circle(5.6, Color("#3dffb0"), 0.55, 0.15)
+	rc.position.y = 0.03
+	world.add_child(rc)
 	_gate(Vector3(-112.0, 0, 0), -PI / 2, "cayir")
 	_gate(Vector3(sin(PI * 0.75), 0, cos(PI * 0.75)) * 62.0, PI * 0.75, "yuva", "cave")
+	# avcı kampı
 	_campfire(Vector3(-101, 0, -3.5))
 	_merchant(Vector3(-96.5, 0, -5.5), -0.4)
 	_npc("avci", Vector3(-105.0, 0, -5.0), 0.55)
+	Decor.place(world, "tent", Vector3(-108.5, 0, -7.0), 1.1, 5.5)
+	_add_obstacle(Vector2(-108.5, -7.0), 1.5)
+	Decor.place(world, "resource_lumber", Vector3(-98.5, 0, 0.8), 0.3, 4.5)
+	Decor.place(world, "crate_A_big", Vector3(-94.0, 0, -4.0), 0.6, 4.5)
+	Decor.place(world, "barrel", Vector3(-94.2, 0, -2.8), 0.0, 4.5)
+	# çayıra giden yolda fenerler
+	var k := 0
+	for x in range(-22, -96, -15):
+		var s := 1.0 if k % 2 == 0 else -1.0
+		var lp := Vector3(x, 0, 2.6 * s)
+		Decor.place(world, "post_lantern", lp, PI / 2 * s, 1.0)
+		_add_obstacle(Vector2(lp.x, lp.z), 0.3)
+		_lamp(lp + Vector3(0, 2.6, -0.8 * s), Color("#ffb860"), 1.3, 7.0)
+		k += 1
+	_graveyard(grave)
 	_build_forest()
 
 
-func _house(pos: Vector3, rot: float) -> void:
+## Ormanda eski mezarlık: mezar taşları, mumlu sunak ve kırık çitler.
+func _graveyard(c: Vector2) -> void:
+	keep_clear.append([c, 8.5])
+	var face := atan2(-c.x, -c.y)
+	var g := Node3D.new()
+	g.position = Vector3(c.x, 0, c.y)
+	g.rotation.y = face
+	world.add_child(g)
+	for row in 2:
+		for col in 3:
+			var lp := Vector3((col - 1) * 2.6 + randf_range(-0.3, 0.3), 0, -1.0 + row * 2.8)
+			Decor.place(g, "gravestone" if (row + col) % 2 == 0 else "grave_A", lp, randf_range(-0.25, 0.25), 0.8)
+			var wp := g.transform * lp
+			_add_obstacle(Vector2(wp.x, wp.z), 0.6)
+	Decor.place(g, "shrine_candles", Vector3(0, 0, 4.6), PI, 1.3)
+	var sp := g.transform * Vector3(0, 0, 4.6)
+	_add_obstacle(Vector2(sp.x, sp.z), 0.9)
+	_lamp(g.transform * Vector3(0, 1.8, 3.6), Color("#ffa040"), 1.6, 8.0)
+	for i in 7:
+		var a := PI * 0.25 + i * (PI * 1.5) / 6.0
+		var fp := Vector3(sin(a), 0, cos(a)) * 7.2
+		Decor.place(g, "fence_broken" if i % 2 == 0 else "fence", fp, a + PI / 2, 0.7)
+	for d in [["skull", Vector3(2.8, 0, -3.0), 0.45], ["bone_A", Vector3(-2.5, 0.05, -3.4), 0.7], ["ribcage", Vector3(-3.6, 0.2, 2.2), 0.6]]:
+		Decor.place(g, d[0], d[1], randf() * TAU, d[2])
+
+
+## Bir ışık noktası (fener, mum).
+func _lamp(pos: Vector3, col: Color, energy: float, rng: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = col
+	l.light_energy = energy
+	l.omni_range = rng
+	l.position = pos
+	world.add_child(l)
+
+
+const HOUSE_FIT := {"building_tavern_blue": [4.9, 3.1], "building_home_A_blue": [5.6, 2.4],
+	"building_blacksmith_blue": [4.6, 2.9], "building_home_B_blue": [5.3, 2.6]}
+
+func _house(pos: Vector3, rot: float, model := "building_home_A_blue") -> void:
 	var h := Node3D.new()
 	h.position = pos
 	h.rotation.y = rot
 	world.add_child(h)
-	_inst(_box(Vector3(4, 2.6, 3.6)), Color("#f3e3c3"), Vector3(0, 1.3, 0), h)
-	var roof := PrismMesh.new()
-	roof.size = Vector3(4.6, 1.6, 4.1)
-	_inst(roof, Color("#b5523b"), Vector3(0, 3.4, 0), h)
-	_inst(_box(Vector3(0.9, 1.6, 0.1)), Color("#7a4a2a"), Vector3(0, 0.8, 1.81), h)
-	for s in [-1.0, 1.0]:
-		_inst(_box(Vector3(0.7, 0.6, 0.1)), Color("#9fd3f2"), Vector3(1.2 * s, 1.6, 1.81), h)
-	_add_obstacle(Vector2(pos.x, pos.z), 2.6)
+	var fit: Array = HOUSE_FIT.get(model, [5.0, 2.6])
+	Decor.place(h, model, Vector3.ZERO, 0.0, fit[0])
+	for pr in [["barrel", Vector3(fit[1] + 0.4, 0, 1.4), 4.5], ["crate_A_big", Vector3(-fit[1] - 0.3, 0, 1.2), 4.5],
+			["crate_B_small", Vector3(-fit[1] - 0.2, 0.95, 1.2), 4.0], ["sack", Vector3(-fit[1] + 0.5, 0, 2.0), 6.0]]:
+		Decor.place(h, pr[0], pr[1], randf() * TAU, pr[2])
+		var wp := h.transform * (pr[1] as Vector3)
+		_add_obstacle(Vector2(wp.x, wp.z), 0.45)
+	if model == "building_blacksmith_blue":
+		Decor.place(h, "weaponrack", Vector3(fit[1] + 0.2, 0, -1.2), PI / 2, 5.0)
+	_add_obstacle(Vector2(pos.x, pos.z), fit[1])
 	map_houses.append(Vector2(pos.x, pos.z))
 
 
-## Bölgeler arası teleport kapısı. style: "arch" (taş kemer), "cave" (mağara ağzı), "pad" (yerde ışınlanma dairesi)
+## Kapı renkleri: [girdap koyu, girdap açık, ışık]
+const GATE_COLS := {"orman": ["#0f9a5a", "#c8ffe0", "#4dffa8"], "cayir": ["#d08a10", "#fff4c0", "#ffd070"],
+	"magara": ["#2aa52a", "#e0ffb0", "#7aff5a"], "yuva": ["#8a20c8", "#f4d0ff", "#c070ff"]}
+
+## Bölgeler arası geçit kapısı. style: "arch" (taş kemer), "cave" (mağara ağzı), "pad" (zindandan çıkış)
 func _gate(pos: Vector3, rot: float, to: String, style := "arch") -> void:
 	var g := Node3D.new()
 	g.position = pos
 	g.rotation.y = rot
 	world.add_child(g)
 	var tz: Dictionary = ZONES[to]
-	if style != "arch":
-		_gate_pad(g, pos, to, style)
-		return
-	var stone := Color("#7d7f86")
-	for s in [-1.0, 1.0]:
-		_inst(_box(Vector3(0.8, 4.2, 0.8)), stone, Vector3(1.9 * s, 2.1, 0), g)
-		_inst(_box(Vector3(1.1, 0.4, 1.1)), stone.darkened(0.2), Vector3(1.9 * s, 0.2, 0), g)
-		var pw := g.transform * Vector3(1.9 * s, 0, 0)
-		_add_obstacle(Vector2(pw.x, pw.z), 0.6)
-	_inst(_box(Vector3(4.9, 0.8, 1.0)), stone, Vector3(0, 4.4, 0), g)
-	_inst(_box(Vector3(1.0, 0.5, 1.05)), Color("#9b6bff"), Vector3(0, 4.4, 0), g)
-	var disc := CylinderMesh.new()
-	disc.top_radius = 1.55
-	disc.bottom_radius = 1.55
-	disc.height = 0.06
-	disc.radial_segments = 40
-	var portal := MeshInstance3D.new()
-	portal.mesh = disc
-	portal.material_override = _glow_mat(Color(0.55, 0.3, 1.0, 0.55))
-	portal.position = Vector3(0, 2.05, 0)
-	portal.rotation.x = PI / 2
-	portal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	g.add_child(portal)
-	var swirl_mesh := TorusMesh.new()
-	swirl_mesh.inner_radius = 0.5
-	swirl_mesh.outer_radius = 0.75
-	var swirl := MeshInstance3D.new()
-	swirl.mesh = swirl_mesh
-	swirl.material_override = _glow_mat(Color(0.85, 0.7, 1.0, 0.8))
-	swirl.position = Vector3(0, 2.05, 0)
-	swirl.rotation.x = PI / 2
-	swirl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	g.add_child(swirl)
-	var light := OmniLight3D.new()
-	light.light_color = Color("#a070ff")
-	light.light_energy = 1.6
-	light.omni_range = 7.0
-	light.position = Vector3(0, 2.2, 0)
-	g.add_child(light)
-	g.add_child(_gate_label(tz, 6.0))
+	var gc: Array = GATE_COLS.get(to, GATE_COLS["cayir"])
+	var ca := Color(gc[0])
+	var cb := Color(gc[1])
+	var cl := Color(gc[2])
+	var swirl: Node3D
+	var label_y := 7.6
+	if style == "cave":
+		swirl = _gate_cave(g, to, ca, cb, cl)
+		label_y = 6.4
+	else:
+		swirl = _gate_arch(g, ca, cb, cl, style == "pad")
+		if style == "pad":
+			label_y = 6.2
+	g.add_child(_gate_label(tz, label_y))
 	gates.append({"pos": pos, "to": to, "swirl": swirl})
+
+
+## Taş kemerli büyü kapısı: basamaklı platform, rün dairesi, dönen girdap, iki yanda meşale.
+func _gate_arch(g: Node3D, ca: Color, cb: Color, cl: Color, small: bool) -> Node3D:
+	var k := 1.0 if small else 1.3
+	var stone := Color("#6a6d78")
+	var c1 := CylinderMesh.new()
+	c1.top_radius = 3.5 * k
+	c1.bottom_radius = 3.7 * k
+	c1.height = 0.1
+	c1.radial_segments = 48
+	_inst(c1, stone.darkened(0.3), Vector3(0, 0.05, 0), g).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var c2 := CylinderMesh.new()
+	c2.top_radius = 2.8 * k
+	c2.bottom_radius = 2.9 * k
+	c2.height = 0.08
+	c2.radial_segments = 48
+	_inst(c2, stone.darkened(0.12), Vector3(0, 0.12, 0), g).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rc := Decor.rune_circle(3.4 * k, cl, 1.0, 0.35)
+	rc.position.y = 0.17
+	g.add_child(rc)
+	Decor.place(g, "arch", Vector3(0, 0.16, 0), 0.0, k)
+	var v := Decor.vortex(3.0 * k, 3.65 * k, ca, cb, true)
+	v.position = Vector3(0, 0.16 + 1.83 * k, 0)
+	g.add_child(v)
+	for s in [-1.0, 1.0]:
+		var pw := g.transform * Vector3(1.78 * k * s, 0, 0)
+		_add_obstacle(Vector2(pw.x, pw.z), 0.45 * k)
+		_brazier(g, Vector3(3.3 * k * s, 0, 0.9), cl)
+	# kemerin üstünde dönen kristal
+	var cr := SphereMesh.new()
+	cr.radius = 0.32
+	cr.height = 1.1
+	cr.radial_segments = 4
+	cr.rings = 2
+	var crystal := MeshInstance3D.new()
+	crystal.mesh = cr
+	crystal.material_override = _glow_mat(cb)
+	crystal.position = Vector3(0, 0.16 + 4.41 * k + 0.75, 0)
+	g.add_child(crystal)
+	var sp := Decor.sparkles(cb, Vector3(1.3 * k, 1.4 * k, 0.25), 34, 0.7)
+	sp.position = Vector3(0, 1.6 * k, 0)
+	g.add_child(sp)
+	var light := OmniLight3D.new()
+	light.light_color = cl
+	light.light_energy = 2.4
+	light.omni_range = 9.0 * k
+	light.position = Vector3(0, 2.4 * k, 1.0)
+	g.add_child(light)
+	return crystal
+
+
+## Taş kaide üstünde yanan ateş çanağı.
+func _brazier(parent: Node3D, pos: Vector3, glow: Color) -> void:
+	var base := CylinderMesh.new()
+	base.top_radius = 0.22
+	base.bottom_radius = 0.32
+	base.height = 1.1
+	base.radial_segments = 8
+	_inst(base, Color("#6f727b"), pos + Vector3(0, 0.55, 0), parent)
+	var bowl := CylinderMesh.new()
+	bowl.top_radius = 0.42
+	bowl.bottom_radius = 0.2
+	bowl.height = 0.3
+	bowl.radial_segments = 10
+	_inst(bowl, Color("#3c3c44"), pos + Vector3(0, 1.22, 0), parent)
+	var f := Decor.fire(1.3, glow.lerp(Color("#ff8a2a"), 0.5))
+	f.position = pos + Vector3(0, 1.4, 0)
+	parent.add_child(f)
+	var core := SphereMesh.new()
+	core.radius = 0.2
+	core.height = 0.35
+	var cm := MeshInstance3D.new()
+	cm.mesh = core
+	cm.material_override = _glow_mat(Color("#ffd080"))
+	cm.position = pos + Vector3(0, 1.38, 0)
+	parent.add_child(cm)
+	var pw := parent.transform * pos
+	_add_obstacle(Vector2(pw.x, pw.z), 0.4)
+
+
+## Kayalık tepenin içine açılan mağara girişi.
+func _gate_cave(g: Node3D, to: String, ca: Color, cb: Color, cl: Color) -> Node3D:
+	var rock := Color("#8f8b96") if to == "magara" else Color("#7a6f86")
+	Decor.multi(g, "mountain_B", [Decor.xform(Vector3(0, -0.4, 7.6), PI / 6, 6.0)], [], null, 0.0, rock)
+	var mw := g.transform * Vector3(0, 0, 7.4)
+	_add_obstacle(Vector2(mw.x, mw.z), 5.6)
+	for s in [-1.0, 1.0]:
+		Decor.multi(g, "rock_single_E", [Decor.xform(Vector3(2.9 * s, 0, 2.3), 0.6 * s, 9.0, 2.6)], [], null, 0.0, rock)
+		Decor.multi(g, "rock_single_C", [Decor.xform(Vector3(4.4 * s, 0, 3.6), 1.2 * s, 8.0, 1.8)], [], null, 0.0, rock.darkened(0.1))
+		var pw := g.transform * Vector3(2.9 * s, 0, 2.3)
+		_add_obstacle(Vector2(pw.x, pw.z), 1.6)
+		_brazier(g, Vector3(2.6 * s, 0, -0.2), cl)
+	# karanlık ağız ve içinde dönen girdap
+	var mouth := SphereMesh.new()
+	mouth.radius = 1.0
+	mouth.height = 2.0
+	var mm := MeshInstance3D.new()
+	mm.mesh = mouth
+	mm.material_override = _glow_mat(Color("#050507"))
+	mm.position = Vector3(0, 0.9, 3.0)
+	mm.scale = Vector3(2.0, 2.4, 1.0)
+	g.add_child(mm)
+	var v := Decor.vortex(3.4, 3.6, ca, cb, true, 0.8)
+	v.position = Vector3(0, 1.75, 2.0)
+	g.add_child(v)
+	var rc := Decor.rune_circle(2.4, cl, 0.9, -0.3)
+	rc.position = Vector3(0, 0.04, 0)
+	g.add_child(rc)
+	var sp := Decor.sparkles(cb, Vector3(1.4, 0.4, 1.0), 24, 1.0, 0.06)
+	sp.position = Vector3(0, 0.3, 0.8)
+	g.add_child(sp)
+	if to == "yuva":
+		Decor.place(g, "skull", Vector3(-1.7, 0, 0.9), 0.5, 0.45)
+		Decor.place(g, "ribcage", Vector3(1.8, 0.25, 1.1), -0.6, 0.55)
+		Decor.place(g, "bone_A", Vector3(1.0, 0.05, -0.8), 1.3, 0.6)
+	else:
+		for p in [Vector3(-1.6, 0.03, 0.6), Vector3(1.4, 0.03, 1.2), Vector3(0.6, 0.03, -1.4)]:
+			var d := _inst(_disc(randf_range(0.4, 0.7)), Color.WHITE, p, g)
+			d.material_override = _glow_mat(Color(0.45, 1.0, 0.35, 0.45))
+			d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var light := OmniLight3D.new()
+	light.light_color = cl
+	light.light_energy = 2.0
+	light.omni_range = 8.0
+	light.position = Vector3(0, 1.8, 1.0)
+	g.add_child(light)
+	return rc
 
 
 func _gate_label(tz: Dictionary, y: float) -> Label3D:
@@ -493,73 +693,35 @@ func _gate_label(tz: Dictionary, y: float) -> Label3D:
 	return lbl
 
 
-func _gate_pad(g: Node3D, pos: Vector3, to: String, style: String) -> void:
-	var tz: Dictionary = ZONES[to]
-	if style == "cave":
-		# arkada kayalık tepe ve karanlık mağara ağzı
-		var mound := SphereMesh.new()
-		mound.radius = 4.0
-		mound.height = 8.0
-		_inst(mound, Color("#6d6f76"), Vector3(0, 0.6, 5.2), g).scale = Vector3(1.4, 0.75, 1.0)
-		_inst(_box(Vector3(2.6, 2.4, 1.0)), Color("#08080b"), Vector3(0, 1.2, 1.7), g)
-		for s in [-1.0, 1.0]:
-			_inst(_box(Vector3(0.6, 2.8, 0.9)), Color("#55575e"), Vector3(1.6 * s, 1.4, 1.6), g)
-		var mw := g.transform * Vector3(0, 0, 5.2)
-		_add_obstacle(Vector2(mw.x, mw.z), 3.8)
-	var disc := CylinderMesh.new()
-	disc.top_radius = 1.4
-	disc.bottom_radius = 1.4
-	disc.height = 0.05
-	disc.radial_segments = 40
-	var pad := MeshInstance3D.new()
-	pad.mesh = disc
-	pad.material_override = _glow_mat(Color(0.55, 0.3, 1.0, 0.55))
-	pad.position = Vector3(0, 0.05, 0)
-	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	g.add_child(pad)
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.55
-	tm.outer_radius = 0.8
-	var swirl := MeshInstance3D.new()
-	swirl.mesh = tm
-	swirl.material_override = _glow_mat(Color(0.85, 0.7, 1.0, 0.85))
-	swirl.position = Vector3(0, 0.12, 0)
-	swirl.scale = Vector3(1, 0.3, 1)
-	swirl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	g.add_child(swirl)
-	var light := OmniLight3D.new()
-	light.light_color = Color("#a070ff")
-	light.light_energy = 1.5
-	light.omni_range = 6.0
-	light.position = Vector3(0, 1.5, 0)
-	g.add_child(light)
-	g.add_child(_gate_label(tz, 4.2 if style == "cave" else 3.0))
-	gates.append({"pos": pos, "to": to, "swirl": swirl})
-
-
 func _campfire(pos: Vector3) -> void:
+	for i in 7:
+		var a := i * TAU / 7.0
+		Decor.place(world, "rock_single_B", pos + Vector3(sin(a), 0, cos(a)) * 0.75, a, 2.4)
 	for a in [0.4, -0.4, PI / 2]:
 		var lg := CylinderMesh.new()
-		lg.top_radius = 0.12
-		lg.bottom_radius = 0.12
-		lg.height = 1.2
-		var mi := _inst(lg, Color("#5a3a22"), pos + Vector3(0, 0.15, 0))
+		lg.top_radius = 0.11
+		lg.bottom_radius = 0.11
+		lg.height = 1.1
+		var mi := _inst(lg, Color("#5a3a22"), pos + Vector3(0, 0.12, 0))
 		mi.rotation = Vector3(PI / 2, a, 0)
-	var f := SphereMesh.new()
-	f.radius = 0.35
-	f.height = 0.9
+	var f := Decor.fire(2.0)
+	f.position = pos + Vector3(0, 0.3, 0)
+	world.add_child(f)
+	var core := SphereMesh.new()
+	core.radius = 0.3
+	core.height = 0.5
 	var fm := MeshInstance3D.new()
-	fm.mesh = f
-	fm.material_override = _glow_mat(Color("#ff8a2a"))
-	fm.position = pos + Vector3(0, 0.55, 0)
+	fm.mesh = core
+	fm.material_override = _glow_mat(Color("#ffb040"))
+	fm.position = pos + Vector3(0, 0.3, 0)
 	world.add_child(fm)
 	var light := OmniLight3D.new()
 	light.light_color = Color("#ff9a40")
-	light.light_energy = 2.2
-	light.omni_range = 9.0
+	light.light_energy = 2.4
+	light.omni_range = 10.0
 	light.position = pos + Vector3(0, 1.2, 0)
 	world.add_child(light)
-	_add_obstacle(Vector2(pos.x, pos.z), 0.8)
+	_add_obstacle(Vector2(pos.x, pos.z), 0.9)
 
 
 ## Tüccar: tezgâh, tente ve satıcı.
@@ -943,63 +1105,109 @@ func _near_path(p: Vector2, w: float) -> bool:
 	for g in gates:
 		if p.distance_to(Vector2(g["pos"].x, g["pos"].z)) < 12.0:
 			return true
+	for kc in keep_clear:
+		if p.distance_to(kc[0]) < float(kc[1]):
+			return true
 	return false
 
 
-func _border_trees(trunk_x: Array, pine_x: Array, pine_c: Array, c1: Color, c2: Color) -> void:
-	for i in 300:
-		var a := float(i) / 300.0 * TAU + randf() * 0.02
-		var p := Vector2(sin(a), cos(a)) * randf_range(123, 145)
-		var s := randf_range(1.0, 1.6)
-		trunk_x.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(p.x, 0.9 * s, p.y)))
-		pine_x.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(p.x, 3.0 * s, p.y)))
-		pine_c.append(c1.lerp(c2, randf()))
+## Haritanın kenarı: sık ağaç kuşağı, ağaçlı tepeler ve en dışta sisli dağlar.
+func _build_border(tree_tint: Color, rock_tint: Color) -> void:
+	var tk := ["trees_A_large", "trees_B_large", "trees_A_medium", "trees_B_medium"]
+	var txf := {}
+	for k in tk:
+		txf[k] = []
+	for i in 150:
+		var a := float(i) / 150.0 * TAU + randf() * 0.03
+		var r := randf_range(124, 136)
+		txf[tk.pick_random()].append(Decor.xform(Vector3(sin(a) * r, 0, cos(a) * r), randf() * TAU, randf_range(5.5, 7.5)))
+	for k in tk:
+		Decor.multi(world, k, txf[k], [], null, 0.015, tree_tint)
+	var hk := ["hills_A_trees", "hills_B_trees"]
+	var hxf := {"hills_A_trees": [], "hills_B_trees": []}
+	for i in 46:
+		var a := float(i) / 46.0 * TAU + randf() * 0.05
+		var r := randf_range(139, 147)
+		hxf[hk.pick_random()].append(Decor.xform(Vector3(sin(a) * r, -0.5, cos(a) * r), randf() * TAU, randf_range(9.0, 12.0)))
+	for k in hk:
+		Decor.multi(world, k, hxf[k], [], null, 0.0, tree_tint.lerp(rock_tint, 0.3), false)
+	var mk := ["mountain_A", "mountain_B", "mountain_C"]
+	var mxf := {"mountain_A": [], "mountain_B": [], "mountain_C": []}
+	for i in 34:
+		var a := float(i) / 34.0 * TAU + randf() * 0.08
+		var r := randf_range(156, 168)
+		mxf[mk.pick_random()].append(Decor.xform(Vector3(sin(a) * r, -1.0, cos(a) * r), randf() * TAU, randf_range(17.0, 24.0), randf_range(0.9, 1.4)))
+	for k in mk:
+		Decor.multi(world, k, mxf[k], [], null, 0.0, rock_tint, false)
 
 
-func _trunk_mesh() -> CylinderMesh:
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.18
-	trunk.bottom_radius = 0.28
-	trunk.height = 1.8
-	trunk.radial_segments = 8
-	return trunk
+const ROCKS := ["rock_single_A", "rock_single_B", "rock_single_C", "rock_single_D", "rock_single_E"]
 
-func _pine_mesh() -> CylinderMesh:
-	var pine := CylinderMesh.new()
-	pine.top_radius = 0.0
-	pine.bottom_radius = 1.6
-	pine.height = 3.8
-	pine.radial_segments = 8
-	return pine
-
-
-func _rocks(n: int, col: Color) -> void:
-	var rock_x: Array = []
+func _rocks(n: int, tint: Color) -> void:
+	var xf := {}
+	for k in ROCKS:
+		xf[k] = []
 	for i in n:
 		var a := randf() * TAU
 		var p := Vector2(sin(a), cos(a)) * randf_range(14, 115)
 		if _near_path(p, 3.0):
 			continue
-		var s := randf_range(0.5, 1.2)
-		rock_x.append(Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)).scaled(Vector3(s * 1.2, s * 0.7, s)), Vector3(p.x, 0.2 * s, p.y)))
-		_add_obstacle(p, 0.8 * s)
-	var rock := SphereMesh.new()
-	rock.radius = 0.8
-	rock.height = 1.4
-	rock.radial_segments = 7
-	rock.rings = 4
-	_multi(rock, col, rock_x, [])
+		var s := randf_range(4.5, 9.0) if randf() < 0.85 else randf_range(10.0, 14.0)
+		xf[ROCKS.pick_random()].append(Decor.xform(Vector3(p.x, -0.05, p.y), randf() * TAU, s, randf_range(1.0, 1.6)))
+		_add_obstacle(p, 0.15 * s)
+	for k in ROCKS:
+		Decor.multi(world, k, xf[k], [], null, 0.0, tint)
 
 
-func _grass(n: int, col: Color) -> void:
-	var gr_x: Array = []
+## Çimen tutamı: dipten açılan 5 ince yaprak.
+func _tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 5:
+		var a := i * TAU / 5.0 + randf() * 0.5
+		var d := Vector3(sin(a), 0, cos(a))
+		var side := Vector3(cos(a), 0, -sin(a)) * 0.055
+		var h := randf_range(0.32, 0.55)
+		var base := d * 0.04
+		for v in [[base - side, 0.0], [base + side, 0.0], [base + d * randf_range(0.1, 0.2) + Vector3(0, h, 0), 1.0]]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(0, v[1]))
+			st.add_vertex(v[0])
+	return st.commit()
+
+
+func _grass(n: int, root: Color, tip: Color) -> void:
+	var xf: Array = []
+	var cl: Array = []
+	var center := Vector2.ZERO
 	for i in n:
-		var a := randf() * TAU
-		var p := Vector2(sin(a), cos(a)) * randf_range(11, 122)
-		gr_x.append(Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)), Vector3(p.x, 0.22, p.y)))
-	var gr := PrismMesh.new()
-	gr.size = Vector3(0.35, 0.45, 0.06)
-	_multi(gr, col, gr_x, [], false)
+		if i % 12 == 0:
+			var a := randf() * TAU
+			center = Vector2(sin(a), cos(a)) * randf_range(11, 126)
+		var p := center + Vector2(randf_range(-1.8, 1.8), randf_range(-1.8, 1.8))
+		if _near_path(p, 1.4) and randf() < 0.85:
+			continue
+		var s := randf_range(0.8, 1.6)
+		xf.append(Decor.xform(Vector3(p.x, 0, p.y), randf() * TAU, s))
+		cl.append(Color.WHITE.darkened(randf() * 0.25).lerp(Color("#e8ff9a"), randf() * 0.25))
+	var mesh := _tuft_mesh()
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://grass.gdshader")
+	sm.set_shader_parameter("root", root)
+	sm.set_shader_parameter("tip", tip)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+		mm.set_instance_color(i, cl[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = sm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(mmi)
 
 
 func _dots(n: int, cols: Array, r: float, y: float, glow: bool) -> void:
@@ -1008,6 +1216,8 @@ func _dots(n: int, cols: Array, r: float, y: float, glow: bool) -> void:
 	for i in n:
 		var a := randf() * TAU
 		var p := Vector2(sin(a), cos(a)) * randf_range(12, 120)
+		if _near_path(p, 1.2):
+			continue
 		xf.append(Transform3D(Basis(), Vector3(p.x, y, p.y)))
 		cl.append(cols.pick_random())
 	var fl := SphereMesh.new()
@@ -1018,63 +1228,55 @@ func _dots(n: int, cols: Array, r: float, y: float, glow: bool) -> void:
 	_multi(fl, Color.WHITE, xf, cl, false, false, glow)
 
 
-func _build_nature() -> void:
-	var trunk_x: Array = []
-	var crown_x: Array = []
-	var crown_c: Array = []
-	var pine_x: Array = []
-	var pine_c: Array = []
-	var greens := [Color("#3f9a3a"), Color("#4fae44"), Color("#2f8a3a"), Color("#5bb84a")]
-	var n := 0
-	while n < 120:
+## Ağaç türleri: [model, olasılık eşiği, en küçük ölçek, en büyük ölçek, engel yarıçapı (ölçek başına), sallanma]
+const MEADOW_TREES := [["tree_single_A", 0.34, 4.6, 6.4, 0.16, 0.035], ["tree_single_B", 0.7, 4.4, 6.0, 0.17, 0.035],
+	["trees_B_small", 0.83, 4.2, 5.2, 0.45, 0.035], ["trees_A_small", 0.91, 4.2, 5.2, 0.45, 0.035],
+	["tree_pine_yellow_large", 0.96, 0.5, 0.65, 1.1, 0.004], ["tree_pine_orange_large", 1.0, 0.5, 0.65, 1.1, 0.004]]
+const FOREST_TREES := [["tree_single_A", 0.3, 4.4, 6.0, 0.16, 0.035], ["tree_single_B", 0.52, 4.2, 5.6, 0.17, 0.035],
+	["trees_B_medium", 0.66, 4.0, 5.0, 0.42, 0.03], ["trees_A_medium", 0.76, 4.0, 5.0, 0.42, 0.03],
+	["tree_dead_large", 0.85, 0.9, 1.25, 0.45, 0.0], ["tree_dead_medium", 0.92, 1.0, 1.3, 0.35, 0.0],
+	["tree_dead_large_decorated", 0.95, 0.9, 1.1, 0.45, 0.0], ["tree_dead_small", 1.0, 1.2, 1.5, 0.3, 0.0]]
+
+func _plant_trees(types: Array, n: int, rmin: float, tint: Color, dead_tint: Color) -> void:
+	var xf := {}
+	var cl := {}
+	for t in types:
+		xf[t[0]] = []
+		cl[t[0]] = []
+	var placed := 0
+	while placed < n:
 		var a := randf() * TAU
-		var p := Vector2(sin(a), cos(a)) * randf_range(20, 116)
+		var p := Vector2(sin(a), cos(a)) * randf_range(rmin, 117)
 		if _near_path(p, 3.5):
 			continue
-		var s := randf_range(0.8, 1.3)
-		trunk_x.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(p.x, 0.9 * s, p.y)))
-		crown_x.append(Transform3D(Basis.from_scale(Vector3(s, s * 1.1, s)), Vector3(p.x, 2.7 * s, p.y)))
-		crown_c.append(greens.pick_random())
-		_add_obstacle(p, 0.6 * s)
-		n += 1
-	_border_trees(trunk_x, pine_x, pine_c, Color("#24663a"), Color("#2f7a40"))
-	_multi(_trunk_mesh(), Color("#7a4f2a"), trunk_x, [], true, true)
-	var crown := SphereMesh.new()
-	crown.radius = 1.4
-	crown.height = 2.6
-	crown.radial_segments = 10
-	crown.rings = 6
-	_multi(crown, Color.WHITE, crown_x, crown_c, true, true)
-	_multi(_pine_mesh(), Color.WHITE, pine_x, pine_c)
-	_rocks(60, Color("#9b9d98"))
-	_dots(900, [Color("#ff5d5d"), Color("#ffe14d"), Color.WHITE, Color("#c77dff"), Color("#ff9ad5")], 0.12, 0.12, false)
-	_grass(1800, Color("#3f8a30"))
+		var roll := randf()
+		for t in types:
+			if roll <= float(t[1]):
+				var s := randf_range(t[2], t[3])
+				xf[t[0]].append(Decor.xform(Vector3(p.x, 0, p.y), randf() * TAU, s))
+				cl[t[0]].append(Color(randf_range(0.85, 1.05), randf_range(0.9, 1.05), randf_range(0.85, 1.0)))
+				_add_obstacle(p, float(t[4]) * s)
+				break
+		placed += 1
+	for t in types:
+		var dead := str(t[0]).begins_with("tree_dead")
+		Decor.multi(world, t[0], xf[t[0]], cl[t[0]], fade_mats, t[5], dead_tint if dead else tint)
+
+
+func _build_nature() -> void:
+	_plant_trees(MEADOW_TREES, 165, 20.0, Color("#d0f0b0"), Color.WHITE)
+	_build_border(Color("#b8e0a0"), Color("#a8acb8"))
+	_rocks(60, Color("#c8c8c0"))
+	_dots(900, [Color("#ff5d5d"), Color("#ffe14d"), Color.WHITE, Color("#c77dff"), Color("#ff9ad5")], 0.12, 0.2, false)
+	_grass(6000, Color("#2f6a20"), Color("#86c850"))
 
 
 func _build_forest() -> void:
-	var trunk_x: Array = []
-	var pine_x: Array = []
-	var pine_c: Array = []
-	var n := 0
-	while n < 260:
-		var a := randf() * TAU
-		var p := Vector2(sin(a), cos(a)) * randf_range(12, 118)
-		if _near_path(p, 3.5):
-			continue
-		var s := randf_range(0.9, 1.6)
-		trunk_x.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), Vector3(p.x, 0.9 * s, p.y)))
-		pine_x.append(Transform3D(Basis.from_scale(Vector3(s, s * 1.2, s)), Vector3(p.x, 3.2 * s, p.y)))
-		pine_c.append(Color("#1d4a2c").lerp(Color("#2b5e35"), randf()))
-		_add_obstacle(p, 0.55 * s)
-		n += 1
-	var inner := pine_x.size()
-	_border_trees(trunk_x, pine_x, pine_c, Color("#16391f"), Color("#1f4a2a"))
-	_multi(_trunk_mesh(), Color("#4a3222"), trunk_x, [], true, true)
-	_multi(_pine_mesh(), Color.WHITE, pine_x.slice(0, inner), pine_c.slice(0, inner), true, true)
-	_multi(_pine_mesh(), Color.WHITE, pine_x.slice(inner), pine_c.slice(inner))
-	_rocks(70, Color("#6d7078"))
+	_plant_trees(FOREST_TREES, 250, 12.0, Color("#6f9a86"), Color("#9a90a8"))
+	_build_border(Color("#5f8576"), Color("#6c7288"))
+	_rocks(70, Color("#8a8c98"))
 	_dots(260, [Color("#7dffd0"), Color("#b98bff"), Color("#6fd0ff")], 0.14, 0.12, true)
-	_grass(1500, Color("#24552a"))
+	_grass(4000, Color("#173a20"), Color("#3f7a45"))
 
 
 func _multi(mesh: PrimitiveMesh, col: Color, xf: Array, cols: Array, shadows := true, fade := false, glow := false) -> void:
@@ -1192,22 +1394,20 @@ func _build_dungeon(z: Dictionary) -> void:
 		walk.append(["c", rm[0], rm[1]])
 	for h in halls:
 		walk.append(["s", h[0], h[1], h[2]])
+	# zemin: oda ve koridorlarda taş karo, dışı koyu kaya
+	var segs: Array = []
+	for h in halls:
+		segs.append([h[0], h[1], float(h[2]) + 0.6])
+	var circles: Array = []
+	for rm in rooms:
+		circles.append([rm[0], float(rm[1]) + 0.7])
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(300, 300)
-	var ground := _inst(pm, Color(z["ground"]), Vector3.ZERO)
+	var ground := MeshInstance3D.new()
+	ground.mesh = pm
+	ground.material_override = Decor.ground_mat(z, segs, circles, 0.0, 0, 1)
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var floor_col := Color(z["dirt"])
-	for rm in rooms:
-		var c: Vector2 = rm[0]
-		var d := _inst(_disc(rm[1] + 0.6), floor_col, Vector3(c.x, 0.02, c.y))
-		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for h in halls:
-		var a: Vector2 = h[0]
-		var b: Vector2 = h[1]
-		var mid := (a + b) / 2.0
-		var mi := _inst(_box(Vector3(h[2] * 2.0 + 0.6, 0.04, a.distance_to(b) + 1.0)), floor_col.darkened(0.08), Vector3(mid.x, 0.025, mid.y))
-		mi.rotation.y = atan2(b.x - a.x, b.y - a.y)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(ground)
 	# duvarlar: odaların ve koridorların kenarına kaya bloklar (geçitler açık kalır)
 	var wall_pts: Array = []
 	for rm in rooms:
@@ -1227,16 +1427,18 @@ func _build_dungeon(z: Dictionary) -> void:
 			var p := a.lerp(b, float(i) / n)
 			for s in [-1.0, 1.0]:
 				wall_pts.append(p + side * s * (h[2] + 0.9))
-	var wx: Array = []
-	var wc: Array = []
 	var wall := Color(z["wall"])
+	var wxf := {"rock_single_C": [], "rock_single_E": [], "rock_single_D": []}
+	var wcl := {"rock_single_C": [], "rock_single_E": [], "rock_single_D": []}
 	for p in wall_pts:
 		if _in_walk(p, 0.4):
 			continue
-		var hgt := randf_range(2.2, 3.6)
-		wx.append(Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)).scaled(Vector3(randf_range(1.4, 1.9), hgt, randf_range(1.2, 1.7))), Vector3(p.x, hgt / 2.0, p.y)))
-		wc.append(wall.lerp(wall.darkened(0.35), randf()))
-	_multi(_box(Vector3.ONE), Color.WHITE, wx, wc, true, true)
+		var k: String = wxf.keys().pick_random()
+		var s := randf_range(6.5, 8.5)
+		wxf[k].append(Transform3D(Basis.from_euler(Vector3(0, randf() * TAU, 0)).scaled(Vector3(s, randf_range(15.0, 22.0), s)), Vector3(p.x, -0.1, p.y)))
+		wcl[k].append(Color.WHITE.darkened(randf() * 0.3))
+	for k in wxf:
+		Decor.multi(world, k, wxf[k], wcl[k], fade_mats, 0.0, wall.lightened(0.25))
 	# meşaleler
 	var torch_i := 0
 	for rm in rooms:
@@ -1254,8 +1456,9 @@ func _build_dungeon(z: Dictionary) -> void:
 			var pp: Vector2 = rm[0] + Vector2(sin(a), cos(a)) * randf_range(2.0, rm[1] - 2.0)
 			var dd := _inst(_disc(randf_range(0.5, 1.2)), Color(deco, 0.35), Vector3(pp.x, 0.035, pp.y))
 			dd.material_override = _glow_mat(Color(deco, 0.3))
-	# giriş odasında dışarı çıkış dairesi
-	_gate(Vector3(-4.5, 0, 2.5), 0.0, str(z["parent"]), "pad")
+	_dungeon_props(rooms, halls, z)
+	# giriş odasında dışarı çıkış kapısı (odanın ortasına bakar)
+	_gate(Vector3(-4.5, 0, 2.5), atan2(4.5, -2.5), str(z["parent"]), "pad")
 	# yaratıklar
 	var mobs: Array = z["mobs"]
 	var lv: Array = z["lv"]
@@ -1300,17 +1503,27 @@ func summon(kind: String, lv: int, pos: Vector3) -> void:
 
 func _torch(pos: Vector3) -> void:
 	var post := CylinderMesh.new()
-	post.top_radius = 0.08
-	post.bottom_radius = 0.1
+	post.top_radius = 0.07
+	post.bottom_radius = 0.11
 	post.height = 1.8
+	post.radial_segments = 6
 	_inst(post, Color("#4a3222"), pos + Vector3(0, 0.9, 0))
-	var f := SphereMesh.new()
-	f.radius = 0.18
-	f.height = 0.45
+	var cup := CylinderMesh.new()
+	cup.top_radius = 0.26
+	cup.bottom_radius = 0.12
+	cup.height = 0.25
+	cup.radial_segments = 8
+	_inst(cup, Color("#3a3a42"), pos + Vector3(0, 1.85, 0))
+	var f := Decor.fire(1.1)
+	f.position = pos + Vector3(0, 2.0, 0)
+	world.add_child(f)
 	var fm := MeshInstance3D.new()
-	fm.mesh = f
-	fm.material_override = _glow_mat(Color("#ffa040"))
-	fm.position = pos + Vector3(0, 1.95, 0)
+	var core := SphereMesh.new()
+	core.radius = 0.16
+	core.height = 0.3
+	fm.mesh = core
+	fm.material_override = _glow_mat(Color("#ffc060"))
+	fm.position = pos + Vector3(0, 2.0, 0)
 	world.add_child(fm)
 	var light := OmniLight3D.new()
 	light.light_color = Color("#ff9a40")
@@ -1318,6 +1531,57 @@ func _torch(pos: Vector3) -> void:
 	light.omni_range = 9.0
 	light.position = pos + Vector3(0, 2.3, 0)
 	world.add_child(light)
+	_add_obstacle(Vector2(pos.x, pos.z), 0.3)
+
+
+## Zindan eşyaları: duvar diplerinde fıçı / sandık, boss odasında sütunlar ve hazine.
+func _dungeon_props(rooms: Array, halls: Array, z: Dictionary) -> void:
+	var props := [["dungeon/barrel_large.gltf.glb", 1.0, 0.9], ["dungeon/barrel_small_stack.gltf.glb", 1.0, 0.9],
+		["dungeon/crates_stacked.gltf.glb", 0.8, 0.9], ["dungeon/box_stacked.gltf.glb", 0.55, 0.95],
+		["dungeon/chest.glb", 1.0, 0.8], ["dungeon/candle_triple.gltf.glb", 1.4, 0.3]]
+	for ri in 3:
+		var c: Vector2 = rooms[ri][0]
+		var r: float = rooms[ri][1]
+		var tries := 0
+		var n := 0
+		while n < 4 and tries < 40:
+			tries += 1
+			var a := randf() * TAU
+			var pp := c + Vector2(sin(a), cos(a)) * (r - 1.3)
+			var near_hall := false
+			for h in halls:
+				if pp.distance_to(h[0]) < 4.5 or pp.distance_to(h[1]) < 4.5:
+					near_hall = true
+			if near_hall or pp.distance_to(Vector2(-4.5, 2.5)) < 4.0:
+				continue
+			var pr: Array = props.pick_random()
+			Decor.place(world, pr[0], Vector3(pp.x, 0, pp.y), atan2(c.x - pp.x, c.y - pp.y) + randf_range(-0.4, 0.4), pr[1])
+			_add_obstacle(pp, pr[2])
+			n += 1
+	# boss odası: süslü sütun halkası, mumlar ve hazine
+	var bc: Vector2 = rooms[3][0]
+	var br: float = rooms[3][1]
+	for i in 6:
+		var a := PI / 6.0 + i * TAU / 6.0
+		var pp := bc + Vector2(sin(a), cos(a)) * (br - 3.0)
+		if pp.distance_to(halls[2][1]) < 5.0:
+			continue
+		Decor.place(world, "dungeon/pillar_decorated.gltf.glb", Vector3(pp.x, 0, pp.y), atan2(bc.x - pp.x, bc.y - pp.y), 1.1)
+		_add_obstacle(pp, 0.9)
+		Decor.place(world, "dungeon/candle_lit.gltf.glb", Vector3(pp.x, 0, pp.y) + Vector3(bc.x - pp.x, 0, bc.y - pp.y).normalized() * 1.3, 0.0, 1.3)
+	var tp := Vector3(bc.x, 0, bc.y - br + 2.4)
+	Decor.place(world, "dungeon/chest_gold.glb", tp, 0.0, 1.2)
+	Decor.place(world, "dungeon/coin_stack_large.gltf.glb", tp + Vector3(1.8, 0, 0.3), 0.6, 0.9)
+	Decor.place(world, "dungeon/coin_stack_large.gltf.glb", tp + Vector3(-1.8, 0, 0.2), -0.4, 0.8)
+	_add_obstacle(Vector2(tp.x, tp.z), 1.6)
+	var rc := Decor.rune_circle(br - 4.0, Color(z["deco"]).lerp(Color("#ff3050"), 0.5), 0.45, 0.12)
+	rc.position = Vector3(bc.x, 0.04, bc.y)
+	world.add_child(rc)
+	if z.get("boss", "") == "kralice":
+		for i in 5:
+			var a := randf() * TAU
+			var pp := bc + Vector2(sin(a), cos(a)) * randf_range(4.0, br - 3.0)
+			Decor.place(world, ["skull", "bone_A", "ribcage"][i % 3], Vector3(pp.x, 0.05, pp.y), randf() * TAU, 0.45)
 
 
 # ---------------- Boss saldırı uyarıları ----------------
@@ -1399,6 +1663,8 @@ func _spawn_monsters() -> void:
 # ---------------- Geçit kapıları ----------------
 func _update_gates(dt: float) -> void:
 	gate_cd -= dt
+	for sp in spinners:
+		(sp[0] as Node3D).rotate_object_local(sp[1], dt * float(sp[2]))
 	for g in gates:
 		var sw: Node3D = g["swirl"]
 		sw.rotate_object_local(Vector3.UP, dt * 2.5)
@@ -1528,6 +1794,8 @@ func _process(dt: float) -> void:
 	_player_update(dt)
 	_update_loot(dt)
 	_update_gates(dt)
+	if ambient != null:
+		ambient.tick(dt, hero.position)
 	_update_telegraphs(dt)
 	potion_cd = maxf(0.0, potion_cd - dt)
 	shop_btn.visible = not dead and near_merchant()

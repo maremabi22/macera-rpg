@@ -114,3 +114,15 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Ortam sesleri: çayırda kuşlar, ormanda rüzgar, zindanda mağara uğultusu.
 - **♪** düğmesi: müzik ve efekt sesi ayrı ayrı ayarlanır/kapatılır, ayar kaydedilir.
 - Bütün sesler CC0; kaynaklar: `sounds/CREDITS.md`.
+
+## Epik çevre (v2.3)
+- **Zemin**: tek parça zemin shader'ı (ekran kartında çalışan boyama programı). Çimen tonları gürültüyle (noise) desenlenir; yollar yumuşak kenarlı ve çakıllı; köy meydanı arnavut kaldırımı; zindanda taş karo zemin.
+- **Ağaçlar ve kayalar**: hazır 3D modeller (**KayKit Medieval Hexagon**, **KayKit Halloween Bits**, **KayKit Dungeon Remastered** — Kay Lousberg, CC0). Rüzgârda hafifçe sallanırlar, karakterin önüne gelince şeffaflaşırlar. Çimen tutamları dalgalanır.
+- **Harita kenarı**: sık ağaç kuşağı, ağaçlı tepeler ve en dışta sisli dağlar.
+- **Köy**: han, demirci, iki ev, kuyu, meydan fenerleri, fıçı/sandık süsleri; köyün dışında dönen yel değirmeni ve buğday tarlaları.
+- **Karanlık Orman**: koyu çam ve kurumuş ağaçlar, çayıra giden yolda yanan fenerler, eski mezarlık ve mumlu sunak, taş halkanın ortasında parlayan rün dairesi, avcı kampında çadır.
+- **Geçit kapıları**: taş kemer, içinde dönen girdap, yerde dönen rün dairesi, iki yanda ateş çanakları, üstte dönen kristal ve parıltılar. Her hedefin kendi rengi var (orman yeşil, çayır altın, mağara yeşil, yuva mor). Zindan kapıları kayalık tepenin içindeki mağara ağzında.
+- **Zindan**: kaya duvarlar, fıçılar, sandıklar, boss odasında süslü sütunlar, mumlar ve altın hazine.
+- **Ortam canlıları**: çayırda kelebekler, yerde gagalayıp yaklaşınca kaçan kuşlar ve gökten geçen kuş sürüsü; ormanda ateş böcekleri; zindanda toz zerreleri ve yarasalar.
+- **Yaratıklar** daha detaylı: parlak sümükler, pembe kulaklı tavşanlar, kollu mantarlar, yeleli ve parlak gözlü kurtlar, eklemli bacaklı örümcekler, plakalı kaplumbağalar.
+- Yeni dosyalar: `decor.gd` (model yerleştirme), `ambient.gd` (ortam canlıları), `ground.gdshader`, `fade_tex.gdshader`, `grass.gdshader`, `portal.gdshader`, `runes.gdshader`. Modeller: `models/world/` (lisanslar aynı klasörde).

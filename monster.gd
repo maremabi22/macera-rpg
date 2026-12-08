@@ -138,49 +138,107 @@ func _build() -> void:
 			var c: Color = [Color("#6fd36f"), Color("#5ab4f0"), Color("#f07ab4")][level % 3]
 			if kind == "kral_sumuk":
 				c = Color("#58c95a")
-			_sph(0.5, c, Vector3(0, 0.38, 0), Vector3(1, 0.78, 1))
+			var body := _sph(0.5, c, Vector3(0, 0.38, 0), Vector3(1, 0.78, 1))
+			(body.material_override as StandardMaterial3D).roughness = 0.25
+			(body.material_override as StandardMaterial3D).metallic_specular = 0.9
+			# içte daha koyu çekirdek ve dipte damlalar
+			_sph(0.3, c.darkened(0.25), Vector3(0.05, 0.3, -0.05), Vector3(1, 0.8, 1))
+			for p in [Vector3(0.38, 0.06, 0.2), Vector3(-0.32, 0.05, 0.28), Vector3(0.1, 0.05, -0.42), Vector3(-0.3, 0.05, -0.25)]:
+				_sph(0.1, c, p, Vector3(1, 0.6, 1))
+			# parlama lekesi
+			_sph(0.1, Color.WHITE, Vector3(-0.18, 0.62, 0.22), Vector3(1.3, 0.6, 0.8))
 			_eyes(0.15, 0.5, 0.4, 0.09)
+			_mouth(Vector3(0, 0.34, 0.46), 0.09, c.darkened(0.6))
+			for s: float in [-1.0, 1.0]:
+				_sph(0.05, Color("#ff8aa8"), Vector3(0.27 * s, 0.4, 0.38), Vector3(1.3, 0.7, 0.5))
 			if kind == "kral_sumuk":
 				_crown(Vector3(0, 0.72, 0), 0.2)
 		"tavsan":
 			var fur := Color("#c8a27a")
+			var belly := Color("#f1e2cc")
 			_sph(0.32, fur, Vector3(0, 0.35, 0), Vector3(1, 0.9, 1.2))
+			_sph(0.22, belly, Vector3(0, 0.33, 0.18), Vector3(1, 1, 0.8))
 			_sph(0.22, fur, Vector3(0, 0.62, 0.3))
-			for s in [-1.0, 1.0]:
+			for s: float in [-1.0, 1.0]:
 				var e := CapsuleMesh.new()
 				e.radius = 0.06
 				e.height = 0.42
-				_mesh(e, fur, Vector3(0.09 * s, 0.92, 0.22))
+				var ear := _mesh(e, fur, Vector3(0.09 * s, 0.92, 0.22))
+				ear.rotation.z = -0.15 * s
+				var ei := CapsuleMesh.new()
+				ei.radius = 0.035
+				ei.height = 0.3
+				var inner := _mesh(ei, Color("#f4a6b4"), Vector3(0.09 * s, 0.93, 0.25))
+				inner.rotation.z = -0.15 * s
+				_sph(0.06, belly, Vector3(0.1 * s, 0.08, 0.3), Vector3(0.8, 0.6, 1.3))
+				_sph(0.09, fur, Vector3(0.2 * s, 0.12, -0.15), Vector3(0.8, 0.7, 1.5))
+				_sph(0.045, Color("#ffb6c6"), Vector3(0.12 * s, 0.57, 0.46), Vector3(1.2, 0.7, 0.5))
+			_sph(0.035, Color("#e86a8a"), Vector3(0, 0.62, 0.52))
 			_sph(0.1, Color.WHITE, Vector3(0, 0.42, -0.38))
 			_eyes(0.1, 0.66, 0.47, 0.045)
 		"mantar", "zmantar":
 			var poison := kind == "zmantar"
+			var cap := Color("#7d3bb0") if poison else Color("#d63a3a")
 			var st := CylinderMesh.new()
 			st.top_radius = 0.22
 			st.bottom_radius = 0.28
 			st.height = 0.7
 			_mesh(st, Color("#f1e3c6"), Vector3(0, 0.38, 0))
-			_sph(0.5, Color("#7d3bb0") if poison else Color("#d63a3a"), Vector3(0, 0.85, 0), Vector3(1, 0.6, 1))
-			for p in [Vector3(0.2, 1.06, 0.2), Vector3(-0.25, 1.02, 0.1), Vector3(0.05, 1.1, -0.2), Vector3(-0.1, 0.98, 0.38), Vector3(0.35, 0.95, -0.15)]:
-				_sph(0.08, Color("#b6ff5c") if poison else Color.WHITE, p)
+			_sph(0.5, cap, Vector3(0, 0.85, 0), Vector3(1, 0.6, 1))
+			# şapkanın altı (solungaçlar)
+			var gill := CylinderMesh.new()
+			gill.top_radius = 0.46
+			gill.bottom_radius = 0.3
+			gill.height = 0.08
+			_mesh(gill, Color("#e8d2b0") if not poison else Color("#b9a0c8"), Vector3(0, 0.66, 0))
+			for p in [Vector3(0.2, 1.06, 0.2), Vector3(-0.25, 1.02, 0.1), Vector3(0.05, 1.1, -0.2), Vector3(-0.1, 0.98, 0.38), Vector3(0.35, 0.95, -0.15), Vector3(0.38, 0.9, 0.22), Vector3(-0.38, 0.92, -0.2)]:
+				_sph(0.08, Color("#b6ff5c") if poison else Color.WHITE, p, Vector3(1, 0.6, 1))
 			_eyes(0.09, 0.52, 0.24, 0.055)
-			for s in [-1.0, 1.0]:
+			_mouth(Vector3(0, 0.4, 0.27), 0.06, Color("#6a3a2a"))
+			for s: float in [-1.0, 1.0]:
 				_sph(0.11, Color("#8a6a4a"), Vector3(0.14 * s, 0.06, 0.05))
+				var arm := CapsuleMesh.new()
+				arm.radius = 0.05
+				arm.height = 0.3
+				var am := _mesh(arm, Color("#f1e3c6"), Vector3(0.3 * s, 0.4, 0.04))
+				am.rotation.z = 0.7 * s
+			if poison:
+				for i in 3:
+					var gl := _sph(0.05, Color("#b6ff5c"), Vector3(randf_range(-0.4, 0.4), randf_range(1.15, 1.4), randf_range(-0.4, 0.4)))
+					(gl.material_override as StandardMaterial3D).emission_enabled = true
+					(gl.material_override as StandardMaterial3D).emission = Color("#b6ff5c")
 		"kurt":
 			var fur := Color("#7d8590")
+			var light := Color("#c9ced6")
 			_sph(0.36, fur, Vector3(0, 0.62, 0), Vector3(0.85, 0.8, 1.6))
-			_sph(0.25, fur, Vector3(0, 0.84, 0.55))
-			_mesh(_boxm(Vector3(0.16, 0.14, 0.26)), fur.darkened(0.15), Vector3(0, 0.77, 0.8))
-			_sph(0.04, Color("#151515"), Vector3(0, 0.8, 0.94))
-			for s in [-1.0, 1.0]:
-				_sph(0.08, fur.darkened(0.2), Vector3(0.13 * s, 1.07, 0.5), Vector3(0.7, 1.6, 0.5))
-				_sph(0.04, Color("#ffd23f"), Vector3(0.1 * s, 0.9, 0.76))
+			_sph(0.3, light, Vector3(0, 0.55, 0.18), Vector3(0.75, 0.7, 1.2))
+			# boyun yelesi
+			_sph(0.3, fur.darkened(0.2), Vector3(0, 0.78, 0.38), Vector3(1.05, 1.0, 0.8))
+			_sph(0.25, fur, Vector3(0, 0.88, 0.58))
+			_mesh(_boxm(Vector3(0.16, 0.14, 0.28)), light, Vector3(0, 0.79, 0.84))
+			_sph(0.045, Color("#151515"), Vector3(0, 0.83, 0.99))
+			for s: float in [-1.0, 1.0]:
+				var ear := _sph(0.08, fur.darkened(0.2), Vector3(0.13 * s, 1.1, 0.52), Vector3(0.7, 1.6, 0.5))
+				ear.rotation.z = -0.25 * s
+				var eye := _sph(0.042, Color("#ffd23f"), Vector3(0.1 * s, 0.94, 0.79))
+				(eye.material_override as StandardMaterial3D).emission_enabled = true
+				(eye.material_override as StandardMaterial3D).emission = Color("#ffb020")
+				_sph(0.018, Color("#151515"), Vector3(0.1 * s, 0.94, 0.825))
+				var fang := CylinderMesh.new()
+				fang.top_radius = 0.0
+				fang.bottom_radius = 0.018
+				fang.height = 0.06
+				var fm := _mesh(fang, Color.WHITE, Vector3(0.05 * s, 0.7, 0.94))
+				fm.rotation.x = PI
 				for z in [-0.35, 0.35]:
 					var lg := CapsuleMesh.new()
-					lg.radius = 0.07
-					lg.height = 0.5
+					lg.radius = 0.075
+					lg.height = 0.52
 					_mesh(lg, fur.darkened(0.1), Vector3(0.17 * s, 0.25, z))
-			_sph(0.08, fur, Vector3(0, 0.72, -0.62), Vector3(1, 1, 4.0))
+					_sph(0.08, fur.darkened(0.3), Vector3(0.17 * s, 0.03, z + 0.04), Vector3(1, 0.6, 1.3))
+			var tail := _sph(0.1, fur, Vector3(0, 0.74, -0.66), Vector3(1, 1, 3.6))
+			tail.rotation.x = -0.5
+			_sph(0.07, light, Vector3(0, 0.6, -0.95))
 		"orumcek", "kralice":
 			var body := Color("#4a2a5e") if kind == "kralice" else Color("#2a2230")
 			if kind == "kralice":
@@ -188,21 +246,44 @@ func _build() -> void:
 				_crown(Vector3(0, 0.68, 0.35), 0.15)
 			_sph(0.4, body, Vector3(0, 0.5, -0.2), Vector3(1, 0.8, 1.2))
 			_sph(0.25, body, Vector3(0, 0.45, 0.35))
-			_sph(0.12, Color("#b03030"), Vector3(0, 0.78, -0.25))
-			for s in [-1.0, 1.0]:
+			# sırttaki kırmızı kum saati deseni
+			_sph(0.12, Color("#c03030"), Vector3(0, 0.79, -0.15), Vector3(1, 0.4, 1.2))
+			_sph(0.09, Color("#c03030"), Vector3(0, 0.76, -0.42), Vector3(1, 0.4, 1))
+			for s: float in [-1.0, 1.0]:
 				for k in 4:
-					var leg := _mesh(_boxm(Vector3(0.9, 0.06, 0.06)), body, Vector3(0.45 * s, 0.38, 0.25 - k * 0.17))
-					leg.rotation = Vector3(0, (float(k) - 1.5) * 0.35 * s, -0.5 * s)
+					var yaw := (float(k) - 1.5) * 0.4 * s
+					var dir := Vector3(s * cos(yaw), 0, sin(yaw) * s)
+					var hip := Vector3(0.18 * s, 0.48, 0.25 - k * 0.15)
+					var knee := hip + dir * 0.42 + Vector3(0, 0.3, 0)
+					var foot := hip + dir * 0.8 + Vector3(0, -0.46, 0)
+					_limb(hip, knee, 0.045, body.lightened(0.05))
+					_limb(knee, foot, 0.035, body)
 				_sph(0.045, Color("#ff3b3b"), Vector3(0.08 * s, 0.52, 0.57))
 				_sph(0.03, Color("#ff3b3b"), Vector3(0.16 * s, 0.56, 0.52))
+				var fang := CylinderMesh.new()
+				fang.top_radius = 0.0
+				fang.bottom_radius = 0.03
+				fang.height = 0.14
+				var fm := _mesh(fang, Color("#e8e0d0"), Vector3(0.06 * s, 0.33, 0.55))
+				fm.rotation.x = PI * 0.85
 		_:
-			_sph(0.6, Color("#8a8f8a"), Vector3(0, 0.45, 0), Vector3(1, 0.65, 1.15))
-			_sph(0.5, Color("#6f746f"), Vector3(0, 0.62, 0), Vector3(0.7, 0.35, 0.8))
+			var shell := Color("#8a8f8a")
+			_sph(0.6, shell, Vector3(0, 0.45, 0), Vector3(1, 0.65, 1.15))
+			# kabuk plakaları ve yosun
+			for p in [Vector3(0, 0.82, 0), Vector3(0.3, 0.7, 0.3), Vector3(-0.3, 0.7, 0.3), Vector3(0.3, 0.7, -0.3), Vector3(-0.3, 0.7, -0.3), Vector3(0, 0.66, 0.5), Vector3(0, 0.66, -0.5)]:
+				_sph(0.2, shell.darkened(0.15), p, Vector3(1, 0.35, 1))
+			_sph(0.16, Color("#5f8a3a"), Vector3(0.15, 0.86, -0.1), Vector3(1.4, 0.4, 1))
+			var rim := CylinderMesh.new()
+			rim.top_radius = 0.6
+			rim.bottom_radius = 0.62
+			rim.height = 0.08
+			_mesh(rim, Color("#c9b78a"), Vector3(0, 0.26, 0), Vector3(1, 1, 1.15))
 			_sph(0.22, Color("#6f8f5a"), Vector3(0, 0.4, 0.75))
 			for x in [-0.4, 0.4]:
 				for z in [-0.4, 0.4]:
 					_sph(0.16, Color("#6f8f5a"), Vector3(x, 0.14, z))
 			_eyes(0.09, 0.47, 0.92, 0.045)
+			_mouth(Vector3(0, 0.34, 0.95), 0.05, Color("#2a3a20"))
 	if elite:
 		for m in mats:
 			m.emission_enabled = true
@@ -437,6 +518,24 @@ func _sph(r: float, col: Color, pos: Vector3, scl := Vector3.ONE) -> MeshInstanc
 	return _mesh(s, col, pos, scl)
 
 func _eyes(x: float, y: float, z: float, r: float) -> void:
-	for s in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:
 		_sph(r, Color.WHITE, Vector3(x * s, y, z))
 		_sph(r * 0.55, Color("#151515"), Vector3(x * s, y, z + r * 0.7))
+		# gözdeki parıltı
+		_sph(r * 0.2, Color.WHITE, Vector3(x * s - r * 0.15, y + r * 0.22, z + r * 1.05))
+
+
+func _mouth(pos: Vector3, w: float, col: Color) -> void:
+	_sph(w, col, pos, Vector3(1.0, 0.45, 0.5))
+
+
+## İki nokta arasında kapsül (bacak parçası).
+func _limb(a: Vector3, b: Vector3, r: float, col: Color) -> void:
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = a.distance_to(b) + r * 2.0
+	c.radial_segments = 6
+	c.rings = 2
+	var mi := _mesh(c, col, (a + b) / 2.0)
+	var d := (b - a).normalized()
+	mi.basis = Basis(Quaternion(Vector3.UP, d))
