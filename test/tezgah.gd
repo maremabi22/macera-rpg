@@ -14,7 +14,7 @@ func _ready():
 	g.cam.look_at(Vector3(0, 0, 0))
 	await _wait(0.6)
 	await _shot("tz_genel")
-	for v in [["tz_muhtar", Vector3(4.5, 0, -8.0), -0.5], ["tz_usta", Vector3(7.5, 0, 2.0), -1.9], ["tz_pazar", Vector3(-6.5, 0, 4.5), atan2(6.5, -4.5)], ["tz_tuccar", Vector3(-5.0, 0, -4.5), 0.5]]:
+	for v in [["tz_muhtar", Vector3(4.5, 0, -8.0), -0.5], ["tz_usta", Vector3(7.5, 0, 2.0), -1.9], ["tz_pazar", Vector3(-6.5, 0, 4.5), atan2(6.5, -4.5)]]:
 		var p: Vector3 = v[1]
 		var f := Vector3(sin(v[2]), 0, cos(v[2]))
 		g.cam.position = p + f * 5.0 + Vector3(0, 3.0, 0) + f.cross(Vector3.UP) * 1.5

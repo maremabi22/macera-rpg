@@ -611,11 +611,10 @@ func _build_cayir() -> void:
 			Decor.place(world, "post_lantern", lp, a + PI / 2 * s, 1.0)
 			_add_obstacle(Vector2(lp.x, lp.z), 0.3)
 	_merchant(Vector3(-5.0, 0, -4.5), 0.5)
-	_merchant(Vector3(-6.5, 0, 4.5), atan2(6.5, -4.5), true)
+	_npc("pazarci", Vector3(-6.5, 0, 4.5), atan2(6.5, -4.5))
+	markets.append(Vector3(-6.5, 0, 4.5))
 	_npc("muhtar", Vector3(4.5, 0, -8.0), -0.5)
-	_npc_stall("muhtar", Vector3(4.5, 0, -8.0), -0.5)
 	_npc("usta", Vector3(7.5, 0, 2.0), -1.9)
-	_npc_stall("usta", Vector3(7.5, 0, 2.0), -1.9)
 	_gate(Vector3(sin(north), 0, cos(north)) * 112.0, north, "orman")
 	_gate(Vector3(sin(east), 0, cos(east)) * 58.0, east, "magara", "cave")
 	_build_nature()
@@ -978,7 +977,7 @@ func _campfire(pos: Vector3) -> void:
 
 
 ## Tüccar: tezgâh, tente ve satıcı.
-func _merchant(pos: Vector3, rot: float, pazar := false) -> void:
+func _merchant(pos: Vector3, rot: float) -> void:
 	var g := Node3D.new()
 	g.position = pos
 	g.rotation.y = rot
@@ -992,13 +991,11 @@ func _merchant(pos: Vector3, rot: float, pazar := false) -> void:
 			_inst(_box(Vector3(0.12, 2.6, 0.12)), wood.darkened(0.2), Vector3(sx, 1.3, sz), g)
 	# çizgili tente
 	for i in 6:
-		var col := (Color("#3a7cc4") if pazar else Color("#e0574a")) if i % 2 == 0 else Color("#f4ead2")
+		var col := Color("#e0574a") if i % 2 == 0 else Color("#f4ead2")
 		var t := _inst(_box(Vector3(0.5, 0.06, 1.6)), col, Vector3(-1.25 + i * 0.5, 2.7, -0.3), g)
 		t.rotation.x = -0.25
-	if pazar:
-		_pazar_goods(g, wood)
 	# tezgâhtaki iksirler ve altın kesesi
-	for i in (0 if pazar else 3):
+	for i in 3:
 		var b := SphereMesh.new()
 		b.radius = 0.13
 		b.height = 0.26
@@ -1006,8 +1003,7 @@ func _merchant(pos: Vector3, rot: float, pazar := false) -> void:
 	var bag := SphereMesh.new()
 	bag.radius = 0.22
 	bag.height = 0.38
-	if not pazar:
-		_inst(bag, Color("#e8a91c"), Vector3(0.8, 1.15, 0.6), g)
+	_inst(bag, Color("#e8a91c"), Vector3(0.8, 1.15, 0.6), g)
 	# fıçılar
 	var barrel := CylinderMesh.new()
 	barrel.top_radius = 0.32
@@ -1020,7 +1016,7 @@ func _merchant(pos: Vector3, rot: float, pazar := false) -> void:
 	body.top_radius = 0.24
 	body.bottom_radius = 0.34
 	body.height = 1.0
-	_inst(body, Color("#2f5f8f") if pazar else Color("#3f7d4a"), Vector3(0, 1.0, -0.35), g)
+	_inst(body, Color("#3f7d4a"), Vector3(0, 1.0, -0.35), g)
 	_inst(_box(Vector3(0.42, 0.5, 0.06)), Color("#efe2d0"), Vector3(0, 1.0, -0.06), g)
 	var head := SphereMesh.new()
 	head.radius = 0.24
@@ -1038,12 +1034,12 @@ func _merchant(pos: Vector3, rot: float, pazar := false) -> void:
 	hat.height = 0.22
 	_inst(hat, Color("#7a4a2a"), Vector3(0, 2.0, -0.35), g)
 	var lbl := Label3D.new()
-	lbl.text = "Pazar" if pazar else "Tüccar"
+	lbl.text = "Tüccar"
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 56
 	lbl.outline_size = 14
 	lbl.pixel_size = 0.0075
-	lbl.modulate = Color("#8fd0ff") if pazar else Color("#ffd23f")
+	lbl.modulate = Color("#ffd23f")
 	lbl.position = Vector3(0, 3.3, 0)
 	g.add_child(lbl)
 	var w := g.transform * Vector3(0, 0, 0.1)
@@ -1051,127 +1047,8 @@ func _merchant(pos: Vector3, rot: float, pazar := false) -> void:
 	for sx in [-1.0, 1.0]:
 		var ww := g.transform * Vector3(sx * 1.1, 0, 0.3)
 		_add_obstacle(Vector2(ww.x, ww.z), 0.8)
-	(markets if pazar else merchants).append(g.transform * Vector3(0, 0, 1.6))
+	merchants.append(g.transform * Vector3(0, 0, 1.6))
 
-
-## Pazar tezgâhındaki mallar: terazi, kumaş topları, sandıklar, kalkan ve kılıç.
-func _pazar_goods(g: Node3D, wood: Color) -> void:
-	# terazi
-	_inst(_box(Vector3(0.06, 0.5, 0.06)), Color("#c9a640"), Vector3(-0.9, 1.2, 0.6), g)
-	_inst(_box(Vector3(0.6, 0.04, 0.04)), Color("#c9a640"), Vector3(-0.9, 1.45, 0.6), g)
-	for sx in [-1.0, 1.0]:
-		var pan := CylinderMesh.new()
-		pan.top_radius = 0.13
-		pan.bottom_radius = 0.09
-		pan.height = 0.05
-		_inst(pan, Color("#d9b552"), Vector3(-0.9 + 0.28 * sx, 1.28, 0.6), g)
-	# kumaş topları
-	for i in 3:
-		var cl := CylinderMesh.new()
-		cl.top_radius = 0.1
-		cl.bottom_radius = 0.1
-		cl.height = 0.55
-		var c := _inst(cl, [Color("#c44a6a"), Color("#4a8ac4"), Color("#e0b84a")][i], Vector3(-0.1 + i * 0.22, 1.07, 0.55), g)
-		c.rotation.x = PI / 2
-	# kalkan ve kılıç
-	var sh := CylinderMesh.new()
-	sh.top_radius = 0.24
-	sh.bottom_radius = 0.24
-	sh.height = 0.05
-	var shi := _inst(sh, Color("#8a5a2b"), Vector3(0.85, 1.2, 0.85), g)
-	shi.rotation.x = 1.25
-	_inst(sh, Color("#c9ced6"), Vector3(0.85, 1.2, 0.88), g).scale = Vector3(0.45, 1.2, 0.45)
-	var sw := _inst(_box(Vector3(0.06, 0.7, 0.02)), Color("#dfe4ea"), Vector3(0.55, 1.15, 0.75), g)
-	sw.rotation.z = 0.5
-	# yanda sandıklar
-	_inst(_box(Vector3(0.6, 0.5, 0.6)), wood, Vector3(-1.95, 0.25, 0.4), g)
-	_inst(_box(Vector3(0.5, 0.4, 0.5)), wood.lightened(0.1), Vector3(-1.95, 0.7, 0.35), g)
-	_inst(_box(Vector3(0.62, 0.06, 0.62)), Color("#c9a640"), Vector3(-1.95, 0.5, 0.4), g)
-
-
-## NPC'nin önündeki küçük tezgâh; üstündekiler NPC'nin işine göre.
-func _npc_stall(id: String, pos: Vector3, rot: float) -> void:
-	var g := Node3D.new()
-	g.position = pos
-	g.rotation.y = rot
-	world.add_child(g)
-	var wood := Color("#7a4e28")
-	var front := 0.95
-	_inst(_box(Vector3(1.7, 0.08, 0.75)), wood.lightened(0.12), Vector3(0, 0.86, front), g)
-	_inst(_box(Vector3(1.6, 0.8, 0.06)), wood, Vector3(0, 0.42, front + 0.33), g)
-	for sx in [-0.78, 0.78]:
-		_inst(_box(Vector3(0.08, 0.82, 0.7)), wood.darkened(0.2), Vector3(sx, 0.41, front), g)
-	match id:
-		"muhtar":  # görev masası: kırmızı örtü, açık kitap, parşömenler, mum, ilan panosu
-			_inst(_box(Vector3(1.72, 0.02, 0.4)), Color("#9a2a2a"), Vector3(0, 0.91, front), g)
-			_inst(_box(Vector3(0.5, 0.34, 0.02)), Color("#9a2a2a"), Vector3(0, 0.74, front + 0.37), g)
-			_inst(_box(Vector3(0.12, 0.12, 0.025)), Color("#ffd35a"), Vector3(0, 0.74, front + 0.38), g)
-			for sx in [-1.0, 1.0]:
-				var pg := _inst(_box(Vector3(0.28, 0.03, 0.36)), Color("#f2ead2"), Vector3(-0.2 + 0.15 * sx, 0.95, front), g)
-				pg.rotation.z = -0.12 * sx
-			_inst(_box(Vector3(0.58, 0.02, 0.38)), Color("#5a2a1a"), Vector3(-0.2, 0.92, front), g)
-			for i in 3:
-				var sc := CylinderMesh.new()
-				sc.top_radius = 0.05
-				sc.bottom_radius = 0.05
-				sc.height = 0.36
-				var s := _inst(sc, Color("#efe0b8"), Vector3(0.35 + i * 0.13, 0.96, front - 0.05 + i * 0.08), g)
-				s.rotation = Vector3(PI / 2, 0.3 * i, 0)
-			var cd := CylinderMesh.new()
-			cd.top_radius = 0.04
-			cd.bottom_radius = 0.045
-			cd.height = 0.22
-			_inst(cd, Color("#f4efe0"), Vector3(0.7, 1.01, front + 0.2), g)
-			var fl := SphereMesh.new()
-			fl.radius = 0.035
-			fl.height = 0.09
-			var f := _inst(fl, Color("#ffc23a"), Vector3(0.7, 1.16, front + 0.2), g)
-			f.material_override = Fx.add_mat(Color("#ffb030"), 2.0)
-			var lt := OmniLight3D.new()
-			lt.light_color = Color("#ffb060")
-			lt.light_energy = 0.6
-			lt.omni_range = 2.5
-			lt.position = Vector3(0.7, 1.3, front + 0.2)
-			g.add_child(lt)
-			# yan tarafta görev panosu
-			for sx in [-1.0, 1.0]:
-				_inst(_box(Vector3(0.08, 1.9, 0.08)), wood.darkened(0.25), Vector3(-1.25 + 0.45 * sx, 0.95, 0.3), g)
-			_inst(_box(Vector3(1.05, 0.75, 0.06)), wood.lightened(0.05), Vector3(-1.25, 1.5, 0.3), g)
-			for i in 4:
-				var pp := _inst(_box(Vector3(0.24, 0.3, 0.01)), Color("#f2ead2") if i != 2 else Color("#ffd35a"), Vector3(-1.58 + i * 0.22, 1.5 + (0.08 if i % 2 == 0 else -0.06), 0.34), g)
-				pp.rotation.z = randf_range(-0.12, 0.12)
-		"usta":  # kanat tezgâhı: mor örtü, sergilenen küçük kanat, tüyler, parlayan kristal
-			_inst(_box(Vector3(1.72, 0.02, 0.77)), Color("#5a3a8a"), Vector3(0, 0.91, front), g)
-			_inst(_box(Vector3(1.6, 0.3, 0.02)), Color("#5a3a8a"), Vector3(0, 0.75, front + 0.37), g)
-			var w := Wings.build(1)
-			w.position = Vector3(-0.35, 1.05, front)
-			w.scale = Vector3.ONE * 0.38
-			g.add_child(w)
-			Wings.flap(w, 0.0, 0.0)
-			for i in 4:
-				var fe := _inst(_box(Vector3(0.05, 0.02, 0.36)), Color("#f4f6ff") if i % 2 == 0 else Color("#c8b8ff"), Vector3(0.25 + i * 0.07, 0.93, front + 0.05), g)
-				fe.rotation.y = -0.5 + i * 0.25
-			var cr := CylinderMesh.new()
-			cr.top_radius = 0.0
-			cr.bottom_radius = 0.12
-			cr.height = 0.32
-			cr.radial_segments = 6
-			var c1 := _inst(cr, Color("#b48cff"), Vector3(0.62, 1.08, front - 0.05), g)
-			c1.material_override = Fx.add_mat(Color("#a070ff"), 1.4)
-			var c2 := _inst(cr, Color("#b48cff"), Vector3(0.62, 0.84, front - 0.05), g)
-			c2.material_override = c1.material_override
-			c2.rotation.x = PI
-			var lt2 := OmniLight3D.new()
-			lt2.light_color = Color("#b48cff")
-			lt2.light_energy = 0.8
-			lt2.omni_range = 3.0
-			lt2.position = Vector3(0.62, 1.3, front)
-			g.add_child(lt2)
-	var ob := g.transform * Vector3(0, 0, front)
-	_add_obstacle(Vector2(ob.x, ob.z), 0.75)
-	for sx in [-1.0, 1.0]:
-		var o2 := g.transform * Vector3(0.6 * sx, 0, front)
-		_add_obstacle(Vector2(o2.x, o2.z), 0.45)
 
 
 ## Görev veren kişi (Muhtar ya da Avcı).
@@ -1187,6 +1064,8 @@ func _npc(id: String, pos: Vector3, rot: float) -> void:
 		robe = Color("#2f6f8f")
 	elif id == "ustabasi":
 		robe = Color("#b5652a")
+	elif id == "pazarci":
+		robe = Color("#2f5f9f")
 	var legs := CylinderMesh.new()
 	legs.top_radius = 0.26
 	legs.bottom_radius = 0.36
@@ -1248,6 +1127,17 @@ func _npc(id: String, pos: Vector3, rot: float) -> void:
 		var oar := _inst(_box(Vector3(0.07, 2.0, 0.07)), Color("#a8763f"), Vector3(0.48, 1.0, 0.1), g)
 		oar.rotation.z = -0.12
 		_inst(_box(Vector3(0.24, 0.5, 0.05)), Color("#a8763f"), Vector3(0.38, 0.15, 0.1), g)
+	elif id == "pazarci":
+		# mavi sarık, omzunda altın kesesi
+		var tb := SphereMesh.new()
+		tb.radius = 0.27
+		tb.height = 0.3
+		_inst(tb, Color("#3a7cc4"), Vector3(0, 2.04, 0), g).scale = Vector3(1, 1, 1.05)
+		_inst(_box(Vector3(0.24, 0.05, 0.05)), Color("#4a2e1a"), Vector3(0, 1.78, 0.22), g)
+		var pouch := SphereMesh.new()
+		pouch.radius = 0.16
+		pouch.height = 0.3
+		_inst(pouch, Color("#e8a91c"), Vector3(0.38, 1.0, 0.12), g)
 	elif id == "ustabasi":
 		# sarı baret, bıyık ve çekiç
 		var helm := SphereMesh.new()
@@ -1293,6 +1183,8 @@ func _npc(id: String, pos: Vector3, rot: float) -> void:
 
 func near_npc() -> String:
 	for n in npcs:
+		if n["id"] == "pazarci":
+			continue   # Pazarcı'ya "Pazar" butonuyla gidilir
 		var p: Vector3 = n["pos"]
 		if Vector2(hero.position.x - p.x, hero.position.z - p.z).length() < 3.0:
 			return n["id"]
