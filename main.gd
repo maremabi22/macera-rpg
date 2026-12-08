@@ -138,6 +138,16 @@ func _ready() -> void:
 	sound_ui.game = self
 	ui.add_child(sound_ui)
 	sound_ui.hide()
+	gm_btn = _btn("GM", Color("#7b3fe4"))
+	gm_btn.add_theme_font_size_override("font_size", 28)
+	gm_btn.pressed.connect(open_gm)
+	ui.add_child(gm_btn)
+	gm_btn.hide()
+	gm_ui = GMUI.new()
+	gm_ui.game = self
+	ui.add_child(gm_ui)
+	gm_ui.hide()
+	Online.changed.connect(update_gm)
 	account_ui = AccountUI.new()
 	account_ui.game = self
 	ui.add_child(account_ui)
@@ -1837,6 +1847,13 @@ func _update_audio() -> void:
 	sound_btn.offset_top = 18.0
 	sound_btn.offset_bottom = 82.0
 	sound_btn.visible = not sound_ui.visible and not account_ui.visible and not (in_game and (ui_open or dead))
+	gm_btn.offset_left = sound_btn.offset_left - 84.0
+	gm_btn.offset_right = gm_btn.offset_left + 76.0
+	gm_btn.anchor_left = 1.0
+	gm_btn.anchor_right = 1.0
+	gm_btn.offset_top = 18.0
+	gm_btn.offset_bottom = 82.0
+	gm_btn.visible = in_game and hero != null and hero.gm and not ui_open and not dead
 	if not playing:
 		Ses.music("menu")
 		Ses.ambience("")
@@ -1949,7 +1966,7 @@ func _player_update(dt: float) -> void:
 		var v := Vector3(mv.x, 0, mv.y) * hero.move_speed() * minf(1.0, mv.length())
 		if hero.attack_t > 0.0:
 			v *= 0.4
-		hero.position = resolve(hero.position + v * dt, 0.45)
+		hero.position = _fly_clamp(hero.position + v * dt) if hero.fly else resolve(hero.position + v * dt, 0.45)
 		if hero.attack_t <= 0.0:
 			hero.facing = atan2(mv.x, mv.y)
 	atk_cd -= dt
@@ -2043,6 +2060,9 @@ func _hit_monster(m: Monster, mult: float, force_crit := false) -> void:
 	var dmg := hero.atk() * mult * randf_range(0.85, 1.15)
 	if crit:
 		dmg *= 1.8
+	if hero.gm and hero.gm_oneshot:
+		dmg = maxf(dmg, m.hp + 1.0)
+		crit = true
 	overlay.pop_text(m.position + Vector3(0, m.top_h(), 0), str(int(dmg)) + ("!" if crit else ""), GOLD if crit else Color.WHITE, crit)
 	Ses.play("crit" if crit else ("hit_magic" if hero.cdata()["ranged"] else "hit"), -2.0 if crit else 0.0)
 	Ses.play("slime" if m.kind.contains("sumuk") else "mob_hurt", -6.0, 0.12, 0.18)
@@ -2746,6 +2766,9 @@ func monster_hits(m: Monster) -> void:
 func damage_hero(dmg: float) -> void:
 	if dead or dash_t > 0.0:
 		return
+	if hero.gm and hero.gm_god:
+		overlay.pop_text(hero.position + Vector3(0, 2.1, 0), "0", Color("#c98bff"), false)
+		return
 	if hero.shield_t > 0.0:
 		dmg *= 0.4
 	hero.hp -= dmg
@@ -3110,6 +3133,7 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	update_bag_btn()
 	overlay.show_region(ZONES[zone]["name"], ZONES[zone]["sub"])
 	_update_npc_marks()
+	update_gm()
 	_save()
 
 
@@ -3388,3 +3412,118 @@ func _wing_event(m: Monster) -> void:
 		_wing_advance()
 	elif ws["type"] != "kill" or ws["target"] != "any" or int(qs["wprog"]) % 10 == 0:
 		overlay.notify(Wings.step_text(ws, int(qs["wprog"])), Color("#e0b3ff"))
+
+
+# ---------------- Game Master ----------------
+var gm_btn: Button
+var gm_ui: GMUI
+
+## "gamemaster" hesabıyla giriş yapıldıysa karakter GM olur.
+func update_gm() -> void:
+	if hero == null or not playing:
+		return
+	var on := Online.is_gm()
+	if on != hero.gm:
+		hero.set_gm(on)
+		if on:
+			overlay.notify("Game Master olarak giriş yaptın!", Color("#c98bff"))
+			_burst(hero.position + Vector3(0, 1, 0), Color("#c98bff"), 50)
+	if not on and gm_ui.visible:
+		close_gm()
+
+
+func open_gm() -> void:
+	if hero == null or not hero.gm or gm_ui.visible:
+		return
+	ui_open = true
+	_freeze_input()
+	gm_ui.refresh()
+	gm_ui.info.text = ""
+	gm_ui.show()
+
+
+func close_gm() -> void:
+	gm_ui.hide()
+	ui_open = false
+	_save()
+
+
+## Uçarken engellerin üstünden geçer; sadece dünya sınırında kalır.
+func _fly_clamp(p: Vector3) -> Vector3:
+	var q := Vector2(p.x, p.z)
+	if not walk.is_empty():
+		q = _clamp_walk(q, 0.45)
+	elif q.length() > WORLD_R:
+		q = q.normalized() * WORLD_R
+	return Vector3(q.x, p.y, q.y)
+
+
+func gm_level(n: int) -> void:
+	hero.level += n
+	hero.xp = 0
+	hero.hp = hero.max_hp()
+	hero.mana = hero.max_mana()
+	overlay.level_up(hero.level)
+	Ses.play("levelup", 0.0, 0.0)
+	_burst(hero.position + Vector3(0, 1, 0), Color("#c98bff"), 40)
+	update_bag_btn()
+	_update_npc_marks()
+	_save()
+
+
+func gm_refill() -> void:
+	hero.hp = hero.max_hp()
+	hero.mana = hero.max_mana()
+	for k in POTION_KEYS:
+		hero.potions[k] = maxi(int(hero.potions.get(k, 0)), 20)
+	_save()
+
+
+## Her bölme için seviyene uygun efsanevi eşya (çantada yer kaldıkça). Kaç tane verildi?
+func gm_items() -> int:
+	var n := 0
+	for slot in Items.SLOTS:
+		if hero.bag.size() >= Hero.BAG_SIZE:
+			break
+		hero.bag.append(Items.make(slot, hero.level, 4))
+		n += 1
+	update_bag_btn()
+	_save()
+	return n
+
+
+func gm_pets() -> void:
+	for k in Pet.LIST:
+		hero.pets[k] = {"lvl": hero.level, "xp": 0}
+	set_pet(hero.pet if hero.pet != "" else "ejderha")
+
+
+## Seçilen canavarı kahramanın önüne çağırır.
+func gm_summon(kind: String) -> void:
+	var lv := maxi(1, hero.level)
+	if kind == "kral_sumuk":
+		lv = 8
+	elif kind == "kralice":
+		lv = 18
+	var fwd := Vector3(sin(hero.facing), 0, cos(hero.facing))
+	var m := _add_dungeon_mob(kind, lv, hero.position + fwd * 4.0, false)
+	m.rotation.y = hero.facing + PI
+	if m.is_boss and (boss == null or not is_instance_valid(boss) or not boss.is_alive()):
+		boss = m
+	_burst(m.position + Vector3(0, 0.6, 0), Color("#c98bff"), 24)
+	Ses.play("teleport", -4.0)
+
+
+## Bölgedeki bütün canavarları ödülsüz yok eder. Kaç tane silindi?
+func gm_clear() -> int:
+	var n := 0
+	for m in monsters:
+		if not m.is_alive():
+			continue
+		m.hp = 0.0
+		m.state = "dead"
+		m.respawn = 1e9
+		n += 1
+	_ring(hero.position, 14.0, Color("#c98bff"), 0.8)
+	Ses.play("teleport", -2.0)
+	return n

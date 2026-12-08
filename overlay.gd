@@ -165,7 +165,10 @@ func _hud(h: Hero) -> void:
 	_text_l(Vector2(x + 18, y + 34), h.hero_name, 22, Color.WHITE)
 	var cn: String = h.cdata()["name"]
 	var nw := font.get_string_size(h.hero_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-	_text_l(Vector2(x + 26 + nw, y + 33), cn, 16, h.cdata()["col"])
+	if h.gm:
+		_text_l(Vector2(x + 26 + nw, y + 33), "[GM]", 17, Color("#c98bff"))
+	else:
+		_text_l(Vector2(x + 26 + nw, y + 33), cn, 16, h.cdata()["col"])
 	var lv := "Sv. %d" % h.level
 	var lw := font.get_string_size(lv, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	_text_l(Vector2(x + 322 - lw, y + 34), lv, 22, GOLD)

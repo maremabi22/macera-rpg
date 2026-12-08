@@ -16,6 +16,7 @@ const PUSH_GAP := 45.0        # otomatik gönderim en sık bu kadar saniyede bir
 
 var base_url := SUPABASE_URL  # testler sahte sunucu adresi verebilir
 var api_key := ANON_KEY
+const GM_NAME := "gamemaster"   # Game Master hesabı
 var username := ""
 var user_id := ""
 var access_token := ""
@@ -36,6 +37,11 @@ func _ready() -> void:
 
 func configured() -> bool:
 	return base_url != "" and api_key != ""
+
+
+## Bu hesap Game Master mı?
+func is_gm() -> bool:
+	return logged_in() and username == GM_NAME
 
 
 func logged_in() -> bool:

@@ -69,6 +69,15 @@ var aura := -1             # aura kademesi
 var aura_node: Node3D
 var aura_ring: MeshInstance3D
 var aura_parts: CPUParticles3D
+# Game Master
+var gm := false            # GM mi (kozmik görünüş + güçler)
+var gm_god := true         # ölümsüzlük
+var gm_oneshot := true     # tek vuruş
+var gm_fast := false       # hızlı koşu
+var fly := false           # uçma (engellerin üstünden geçer)
+var gm_node: Node3D        # taç ve dönen küreler
+var gm_orbs: Node3D
+var fly_h := 0.0
 var combo := 0
 
 const MODEL_SCALE := 0.95
@@ -158,10 +167,14 @@ func crit_chance() -> float:
 	return minf(0.75, 0.05 + attr("cev") * 0.006 + gear_sum("crit") / 100.0)
 
 func move_speed() -> float:
+	if gm and (gm_fast or fly):
+		return 5.5 * (2.6 if gm_fast else 1.6)
 	return 5.5 * (1.0 + gear_sum("spd") / 100.0 + attr("cev") * 0.003 + wing_bonus("spd") / 100.0)
 
 ## Kanadın verdiği bonus: "spd" (yürüme hızı %) ya da "dash" (atılma %)
 func wing_bonus(k: String) -> float:
+	if gm:
+		return 60.0 if k == "dash" else 0.0
 	return float(Wings.STAGES[wing].get(k, 0)) if wing > 0 and wing < Wings.STAGES.size() else 0.0
 
 
@@ -373,9 +386,21 @@ func set_ghost(on: bool) -> void:
 		wing_node.visible = not on
 	if aura_node != null:
 		aura_node.visible = not on and aura > 0
+	if gm_node != null:
+		gm_node.visible = not on
+	if gm_orbs != null:
+		gm_orbs.visible = not on
 	for m in mats:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if on else BaseMaterial3D.TRANSPARENCY_DISABLED
 		m.albedo_color.a = 0.28 if on else 1.0
+	if gm:
+		# görünmezken kozmik pelerin de saydamlaşsın: kendi materyallerine döner
+		if on:
+			for key in ["pelerin", "kask", "sapka"]:
+				if props.has(key):
+					_clear_override(props[key])
+		else:
+			apply_gear()
 
 
 static func blob_shadow(r: float) -> MeshInstance3D:
@@ -476,7 +501,11 @@ func _process(dt: float) -> void:
 	var y := 0.0
 	if slam_t > 0.0:
 		y = sin((1.0 - slam_t / SLAM_TIME) * PI) * 0.9
-	model.position.y = y
+	fly_h = lerpf(fly_h, (1.2 + sin(Time.get_ticks_msec() * 0.003) * 0.12) if (gm and fly) else 0.0, minf(1.0, dt * 4.0))
+	model.position.y = y + fly_h
+	if gm_orbs != null:
+		gm_orbs.rotation.y += dt * 1.4
+		gm_orbs.position.y = fly_h
 	if spin_t > 0.0:
 		model.rotation.y = (1.0 - spin_t / SPIN_TIME) * TAU * 2.0
 	else:
@@ -487,12 +516,15 @@ func _process(dt: float) -> void:
 			_step_t = 0.3
 			Ses.play("step", -2.0, 0.1)
 	if wing_node != null:
-		wing_t += dt * (9.0 if moving else 2.2)
-		Wings.flap(wing_node, wing_t, 0.35 if moving else 0.12)
-	if aura != Wings.aura_tier(level):
+		var flying := fly_h > 0.3
+		wing_t += dt * (11.0 if flying else (9.0 if moving else 2.2))
+		Wings.flap(wing_node, wing_t, 0.45 if flying else (0.35 if moving else 0.12))
+	if aura != _aura_want():
 		_update_aura()
 	if aura_ring != null and aura_ring.visible:
 		aura_ring.rotation.y += dt * 0.6
+	if gm and aura_node != null:
+		aura_node.rotation.y = -rotation.y   # "GM" yazısı hep kameraya düz dursun
 	if wpn_light.visible:
 		wpn_light.light_energy = 0.8 + sin(Time.get_ticks_msec() * 0.006) * 0.25
 
@@ -573,6 +605,8 @@ func apply_gear() -> void:
 	if props.has("pelerin"):
 		props["pelerin"].visible = zr >= 0
 		_tint(props["pelerin"], zr, 0.7)
+	if gm:
+		_gm_style()
 	_apply_glow()
 
 func _apply_glow() -> void:
@@ -592,10 +626,20 @@ func set_wing(stage: int) -> void:
 	if wing_node != null:
 		wing_node.get_parent().queue_free()
 		wing_node = null
-	if stage <= 0 or sk == null:
+	if (stage <= 0 and not gm) or sk == null:
 		return
 	var holder := Node3D.new()   # sırtta, modelle birlikte döner
 	model.add_child(holder)
+	if gm:
+		wing_node = GM.wings()
+		wing_node.position = Vector3(0, 1.3, -0.3)
+		wing_node.rotation.x = -0.2
+		wing_node.scale = Vector3.ONE * 1.15
+		holder.add_child(wing_node)
+		var gp := _sparkles(GM.C3, 22, 0.6)
+		gp.position = Vector3(0, 0.4, -0.2)
+		wing_node.add_child(gp)
+		return
 	wing_node = Wings.build(stage)
 	wing_node.position = Vector3(0, 1.3, -0.3)
 	wing_node.rotation.x = -0.2
@@ -626,12 +670,23 @@ void fragment() {
 """
 static var _aura_shader: Shader
 
+func _aura_want() -> int:
+	return 99 if gm else Wings.aura_tier(level)
+
 func _update_aura() -> void:
-	aura = Wings.aura_tier(level)
+	aura = _aura_want()
 	if aura_node != null:
 		aura_node.queue_free()
 		aura_node = null
 		aura_ring = null
+	if gm:
+		var parts := _sparkles(GM.C3, 40, 1.1)
+		var res := GM.aura(parts)
+		aura_node = res[0]
+		aura_ring = res[1]
+		add_child(aura_node)
+		aura_node.visible = not ghost
+		return
 	if aura <= 0:
 		return
 	var c: Color = Wings.AURAS[aura - 1][2]
@@ -689,3 +744,59 @@ func _sparkles(c: Color, amount: int, radius: float) -> CPUParticles3D:
 	q.material = m
 	p.mesh = q
 	return p
+
+
+# ---------------- Game Master ----------------
+## GM görünüşünü açar/kapatır: kozmik kanat, pelerin, taç, küreler ve "GM" aurası.
+func set_gm(on: bool) -> void:
+	if on == gm or model == null:
+		return
+	gm = on
+	if gm_node != null:
+		gm_node.queue_free()
+		gm_node = null
+	if gm_orbs != null:
+		gm_orbs.queue_free()
+		gm_orbs = null
+	if not on:
+		fly = false
+		# pelerin ve vücut eski haline döner
+		for key in ["pelerin", "kask", "sapka"]:
+			if props.has(key):
+				_clear_override(props[key])
+		for m in body_mats:
+			m.albedo_color = Color.WHITE
+	else:
+		gm_node = GM.crown()
+		gm_node.position = Vector3(0, 2.32 if cls != "buyucu" else 2.62, 0)
+		model.add_child(gm_node)
+		gm_orbs = GM.orbs()
+		add_child(gm_orbs)
+	set_wing(wing)
+	apply_gear()
+	_update_aura()
+
+
+## GM kıyafeti: vücut mora boyanır, pelerin ve başlık kozmik desenli olur.
+func _gm_style() -> void:
+	for m in body_mats:
+		glow.append([m, 0.22, GM.C1])
+	if props.has("pelerin"):
+		props["pelerin"].visible = true
+		_set_override(props["pelerin"], GM.cosmic_mat(1.0, 10.0))
+	for key in ["kask", "sapka"]:
+		if props.has(key) and props[key].visible:
+			_set_override(props[key], GM.cosmic_mat(1.6, 16.0))
+
+
+func _set_override(n: Node, m: Material) -> void:
+	if n is MeshInstance3D:
+		n.material_override = m
+	for ch in n.get_children():
+		_set_override(ch, m)
+
+func _clear_override(n: Node) -> void:
+	if n is MeshInstance3D:
+		n.material_override = null
+	for ch in n.get_children():
+		_clear_override(ch)
