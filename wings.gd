@@ -15,23 +15,23 @@ const STAGES := [
 ## type: kill / collect / boss / pay (altın öde). "any" = herhangi bir yaratık.
 const QUESTS := [
 	{},
-	{"lvl": 10, "text": "Kanat mı istiyorsun? Kolay değil! Önce bana Karanlık Orman'ın kurtlarından büyülü yeleler getir, sonra işçiliğimin bedelini öde.",
+	{"lvl": 10, "text": "Kanat mı istiyorsun? Kolay değil! Önce bana Karanlık Orman'ın Gölge Kurtlarından alev yeleler getir, sonra işçiliğimin bedelini öde.",
 		"steps": [
-			{"type": "collect", "target": "kurt", "count": 15, "item": "Büyülü Yele", "goal": "Büyülü Yele topla", "chance": 0.3},
+			{"type": "collect", "target": "kurt", "count": 15, "item": "Alev Yele", "goal": "Alev Yele topla", "chance": 0.3},
 			{"type": "kill", "target": "elite", "count": 3, "goal": "Elit yaratık yen"},
 			{"type": "pay", "count": 2500, "goal": "Kanat Ustası'na 2500 altın öde"},
 		]},
-	{"lvl": 13, "text": "Melek Kanadı için en ince ipek ve en güçlü yaratıkların ruhu gerekir. Bu iş seni zorlayacak!",
+	{"lvl": 13, "text": "Melek Kanadı için kadim kemikler ve en güçlü yaratıkların ruhu gerekir. Bu iş seni zorlayacak!",
 		"steps": [
-			{"type": "collect", "target": "orumcek", "count": 20, "item": "Işık İpeği", "goal": "Işık İpeği topla", "chance": 0.25},
+			{"type": "collect", "target": "orumcek", "count": 20, "item": "Ruh Kemiği", "goal": "Ruh Kemiği topla", "chance": 0.25},
 			{"type": "kill", "target": "elite", "count": 6, "goal": "Elit yaratık yen"},
-			{"type": "boss", "target": "kral_sumuk", "count": 2, "goal": "Sümük Kral'ı yen"},
+			{"type": "boss", "target": "kral_sumuk", "count": 2, "goal": "Magma Titanı'nı yen"},
 			{"type": "pay", "count": 7000, "goal": "Kanat Ustası'na 7000 altın öde"},
 		]},
-	{"lvl": 16, "text": "Ejderha Kanadı... Bunun için Örümcek Kraliçe'nin zırhı ve yüzlerce yaratığın gücü lazım. Hazır mısın?",
+	{"lvl": 16, "text": "Ejderha Kanadı... Bunun için Kemik Kraliçe'nin tacı ve yüzlerce yaratığın gücü lazım. Hazır mısın?",
 		"steps": [
-			{"type": "boss", "target": "kralice", "count": 3, "goal": "Örümcek Kraliçe'yi yen"},
-			{"type": "collect", "target": "zmantar", "count": 15, "item": "Ejder Zehri", "goal": "Ejder Zehri topla", "chance": 0.25},
+			{"type": "boss", "target": "kralice", "count": 3, "goal": "Kemik Kraliçe'yi yen"},
+			{"type": "collect", "target": "zmantar", "count": 15, "item": "Ejder Ruhu", "goal": "Ejder Ruhu topla", "chance": 0.25},
 			{"type": "kill", "target": "elite", "count": 10, "goal": "Elit yaratık yen"},
 			{"type": "pay", "count": 15000, "goal": "Kanat Ustası'na 15000 altın öde"},
 		]},
@@ -39,7 +39,7 @@ const QUESTS := [
 		"steps": [
 			{"type": "kill", "target": "any", "count": 150, "goal": "Herhangi bir yaratık yen"},
 			{"type": "kill", "target": "elite", "count": 15, "goal": "Elit yaratık yen"},
-			{"type": "boss", "target": "kralice", "count": 5, "goal": "Örümcek Kraliçe'yi yen"},
+			{"type": "boss", "target": "kralice", "count": 5, "goal": "Kemik Kraliçe'yi yen"},
 			{"type": "pay", "count": 30000, "goal": "Kanat Ustası'na 30000 altın öde"},
 		]},
 ]

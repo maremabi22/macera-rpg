@@ -9,11 +9,14 @@ var lines: Array[String] = []
 var history: Array[String] = []
 
 const ZONE_ALIAS := {"ada": "ada", "adam": "ada", "cayir": "cayir", "yesil_cayir": "cayir", "orman": "orman", "karanlik_orman": "orman",
-	"magara": "magara", "sumuk_magarasi": "magara", "yuva": "yuva", "orumcek_yuvasi": "yuva"}
+	"magara": "magara", "sumuk_magarasi": "magara", "magma_magarasi": "magara", "yuva": "yuva", "orumcek_yuvasi": "yuva", "kemik_yuvasi": "yuva"}
 const MOB_ALIAS := {"sumuk": "sumuk", "tavsan": "tavsan", "mantar": "mantar", "kaplumbaga": "kaplumbaga",
 	"kurt": "kurt", "orumcek": "orumcek", "zmantar": "zmantar", "zehirli_mantar": "zmantar", "zehir": "zmantar",
 	"kral_sumuk": "kral_sumuk", "sumuk_kral": "kral_sumuk", "kral": "kral_sumuk", "kralice": "kralice",
-	"orumcek_kralice": "kralice"}
+	"orumcek_kralice": "kralice",
+	"lav": "sumuk", "balcik": "sumuk", "tilki": "tavsan", "golem": "mantar", "run": "kaplumbaga",
+	"golge": "kurt", "iskelet": "orumcek", "savasci": "orumcek", "buyucu": "zmantar", "titan": "kral_sumuk",
+	"magma": "kral_sumuk", "kemik": "kralice", "kemik_kralice": "kralice"}
 const MULTI := ["mute", "unmute", "sustur", "git", "goto", "cek", "bring", "kick", "at"]
 
 const HELP := [

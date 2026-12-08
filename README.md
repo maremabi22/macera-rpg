@@ -147,3 +147,13 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - **Eşya düşmesi azaldı**: sıradan canavar %3 (eskiden %10), elit %35 (eskiden her zaman), boss 2 eşya (eskiden 3).
 - **GM tek vuruş** varsayılan olarak kapalı (GM panelinden açılır).
 - **Gerçek eşya simgeleri**: çantada ve tüccarda eşyalar artık düz çizim değil, karakterin elindeki/üstündeki modelin aynısı (kılıç, asa, hançer, kask, şapka, pelerin, bot, eldiven, kolye, yüzük). Renkleri nadirliğe göre değişir, destansı ve efsanevi eşyalar parlar. Dosya: `item_icons.gd`.
+
+## Kadim Uyanış: yeni yaratıklar ve altın GM kanatları (v3.2)
+- Yaratıkların görünümü ve adı değişti; can, saldırı, seviye ve alanları aynı kaldı:
+  - Yeşil Çayır: **Lav Balçığı** (çatlak kaya kabuk, içi lav), **Kristal Tilki** (sırtında ve kuyruğunda buz kristalleri), **Kök Golemi** (yosunlu kütük, yeşil rünler), **Rün Kaplumbağası** (kabuğunda mavi rünler ve kristaller).
+  - Karanlık Orman: **Gölge Kurdu** (mor alevden yele), **İskelet Savaşçı** (kılıç + kalkan) ve **İskelet Büyücü** (asa, mor büyü ışığı). İskeletler animasyonlu: yürür, koşar, saldırır, vurulunca sarsılır, ölünce yere yığılır, yerden çıkarak yeniden doğar.
+  - Boss'lar: **Magma Titanı** (Magma Mağarası) ve **Kemik Kraliçe** (Kemik Yuvası; altın taçlı, mor lanet çemberleri atar).
+- Görev metinleri, alan adları (Lav Çukuru, Kristal Bayırı, Kök Korusu, Rün Kıyısı, Gölge İni, Kemik Mezarlığı, Büyücü Sunağı, Karanlık Koru) ve zindan adları yeni yaratıklara göre yenilendi. Kodda iç adlar (sumuk, tavsan…) aynı kaldı, eski kayıtlar ve görevler bozulmaz.
+- GM komutlarında yeni adlar da çalışır: `/cagir iskelet`, `/cagir titan`, `/cagir kemik`, `/tp magma_magarasi` …
+- **GM kanatları** artık altın: üzerinden kayan ışık şeridi, yanıp sönen yıldızlar ve kanatlardan dökülen altın kıvılcımlar.
+- İskelet modelleri: KayKit Character Pack: Skeletons (CC0, `models/skeletons/`).

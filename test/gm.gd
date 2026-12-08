@@ -28,6 +28,10 @@ func _ready():
 	g.hero.facing = 0.35
 	await get_tree().create_timer(0.8).timeout
 	await _shot("gm_yakin")
+	g.cam.position = g.hero.position + Vector3(-2.6, 3.0, -4.6)
+	g.cam.look_at(g.hero.position + Vector3(0, 1.7, 0))
+	await get_tree().create_timer(0.8).timeout
+	await _shot("gm_arka")
 	g.playing = true
 	g.apply_settings()
 	g.hero.moving = true

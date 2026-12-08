@@ -1,12 +1,15 @@
 extends Node3D
 class_name Monster
-## Yaratıklar: Sümük, Yabani Tavşan, Mantar Adam, Taş Kaplumbağa.
+## Yaratıklar (Kadim Uyanış): Lav Balçığı, Kristal Tilki, Kök Golemi, Rün Kaplumbağası,
+## Gölge Kurdu, İskelet Savaşçı, İskelet Büyücü; boss'lar Magma Titanı ve Kemik Kraliçe.
+## (İç adları eski kalır: sumuk, tavsan… görevler ve kayıtlar bozulmasın diye.)
 
-const NAMES := {"sumuk": "Sümük", "tavsan": "Yabani Tavşan", "mantar": "Mantar Adam", "kaplumbaga": "Taş Kaplumbağa",
-	"kurt": "Gri Kurt", "orumcek": "Dev Örümcek", "zmantar": "Zehirli Mantar",
-	"kral_sumuk": "Sümük Kral", "kralice": "Örümcek Kraliçe"}
-const HEIGHTS := {"sumuk": 0.9, "tavsan": 1.0, "mantar": 1.4, "kaplumbaga": 1.1, "kurt": 1.15, "orumcek": 0.95, "zmantar": 1.4,
-	"kral_sumuk": 1.05, "kralice": 1.0}
+const NAMES := {"sumuk": "Lav Balçığı", "tavsan": "Kristal Tilki", "mantar": "Kök Golemi", "kaplumbaga": "Rün Kaplumbağası",
+	"kurt": "Gölge Kurdu", "orumcek": "İskelet Savaşçı", "zmantar": "İskelet Büyücü",
+	"kral_sumuk": "Magma Titanı", "kralice": "Kemik Kraliçe"}
+const HEIGHTS := {"sumuk": 0.9, "tavsan": 1.0, "mantar": 1.5, "kaplumbaga": 1.2, "kurt": 1.2, "orumcek": 1.75, "zmantar": 1.75,
+	"kral_sumuk": 1.4, "kralice": 1.85}
+const LAVA := [Color("#ff6a1a"), Color("#ff3355"), Color("#ffb020")]
 
 var kind := "sumuk"
 var level := 1
@@ -116,7 +119,7 @@ func setup(k: String, lv: int, el: bool) -> void:
 	if k == "kral_sumuk" or k == "kralice":
 		is_boss = true
 		no_respawn = true
-		size_k = 3.0 if k == "kral_sumuk" else 2.4
+		size_k = 3.0 if k == "kral_sumuk" else 1.9
 	xp_val = int(6.0 + L * 4.0 * (1.3 if aggressive else 1.0))
 	if is_boss:
 		xp_val = 300 if k == "kral_sumuk" else 1500
@@ -143,156 +146,25 @@ func _build() -> void:
 	model.scale = Vector3.ONE * size_k
 	add_child(model)
 	match kind:
-		"sumuk", "kral_sumuk":
-			var c: Color = [Color("#6fd36f"), Color("#5ab4f0"), Color("#f07ab4")][level % 3]
-			if kind == "kral_sumuk":
-				c = Color("#58c95a")
-			var body := _sph(0.5, c, Vector3(0, 0.38, 0), Vector3(1, 0.78, 1))
-			(body.material_override as StandardMaterial3D).roughness = 0.25
-			(body.material_override as StandardMaterial3D).metallic_specular = 0.9
-			# içte daha koyu çekirdek ve dipte damlalar
-			_sph(0.3, c.darkened(0.25), Vector3(0.05, 0.3, -0.05), Vector3(1, 0.8, 1))
-			for p in [Vector3(0.38, 0.06, 0.2), Vector3(-0.32, 0.05, 0.28), Vector3(0.1, 0.05, -0.42), Vector3(-0.3, 0.05, -0.25)]:
-				_sph(0.1, c, p, Vector3(1, 0.6, 1))
-			# parlama lekesi
-			_sph(0.1, Color.WHITE, Vector3(-0.18, 0.62, 0.22), Vector3(1.3, 0.6, 0.8))
-			_eyes(0.15, 0.5, 0.4, 0.09)
-			_mouth(Vector3(0, 0.34, 0.46), 0.09, c.darkened(0.6))
-			for s: float in [-1.0, 1.0]:
-				_sph(0.05, Color("#ff8aa8"), Vector3(0.27 * s, 0.4, 0.38), Vector3(1.3, 0.7, 0.5))
-			if kind == "kral_sumuk":
-				_crown(Vector3(0, 0.72, 0), 0.2)
+		"sumuk":
+			_lava_slime(LAVA[level % 3])
+		"kral_sumuk":
+			_magma_titan()
 		"tavsan":
-			var fur := Color("#c8a27a")
-			var belly := Color("#f1e2cc")
-			_sph(0.32, fur, Vector3(0, 0.35, 0), Vector3(1, 0.9, 1.2))
-			_sph(0.22, belly, Vector3(0, 0.33, 0.18), Vector3(1, 1, 0.8))
-			_sph(0.22, fur, Vector3(0, 0.62, 0.3))
-			for s: float in [-1.0, 1.0]:
-				var e := CapsuleMesh.new()
-				e.radius = 0.06
-				e.height = 0.42
-				var ear := _mesh(e, fur, Vector3(0.09 * s, 0.92, 0.22))
-				ear.rotation.z = -0.15 * s
-				var ei := CapsuleMesh.new()
-				ei.radius = 0.035
-				ei.height = 0.3
-				var inner := _mesh(ei, Color("#f4a6b4"), Vector3(0.09 * s, 0.93, 0.25))
-				inner.rotation.z = -0.15 * s
-				_sph(0.06, belly, Vector3(0.1 * s, 0.08, 0.3), Vector3(0.8, 0.6, 1.3))
-				_sph(0.09, fur, Vector3(0.2 * s, 0.12, -0.15), Vector3(0.8, 0.7, 1.5))
-				_sph(0.045, Color("#ffb6c6"), Vector3(0.12 * s, 0.57, 0.46), Vector3(1.2, 0.7, 0.5))
-			_sph(0.035, Color("#e86a8a"), Vector3(0, 0.62, 0.52))
-			_sph(0.1, Color.WHITE, Vector3(0, 0.42, -0.38))
-			_eyes(0.1, 0.66, 0.47, 0.045)
-		"mantar", "zmantar":
-			var poison := kind == "zmantar"
-			var cap := Color("#7d3bb0") if poison else Color("#d63a3a")
-			var st := CylinderMesh.new()
-			st.top_radius = 0.22
-			st.bottom_radius = 0.28
-			st.height = 0.7
-			_mesh(st, Color("#f1e3c6"), Vector3(0, 0.38, 0))
-			_sph(0.5, cap, Vector3(0, 0.85, 0), Vector3(1, 0.6, 1))
-			# şapkanın altı (solungaçlar)
-			var gill := CylinderMesh.new()
-			gill.top_radius = 0.46
-			gill.bottom_radius = 0.3
-			gill.height = 0.08
-			_mesh(gill, Color("#e8d2b0") if not poison else Color("#b9a0c8"), Vector3(0, 0.66, 0))
-			for p in [Vector3(0.2, 1.06, 0.2), Vector3(-0.25, 1.02, 0.1), Vector3(0.05, 1.1, -0.2), Vector3(-0.1, 0.98, 0.38), Vector3(0.35, 0.95, -0.15), Vector3(0.38, 0.9, 0.22), Vector3(-0.38, 0.92, -0.2)]:
-				_sph(0.08, Color("#b6ff5c") if poison else Color.WHITE, p, Vector3(1, 0.6, 1))
-			_eyes(0.09, 0.52, 0.24, 0.055)
-			_mouth(Vector3(0, 0.4, 0.27), 0.06, Color("#6a3a2a"))
-			for s: float in [-1.0, 1.0]:
-				_sph(0.11, Color("#8a6a4a"), Vector3(0.14 * s, 0.06, 0.05))
-				var arm := CapsuleMesh.new()
-				arm.radius = 0.05
-				arm.height = 0.3
-				var am := _mesh(arm, Color("#f1e3c6"), Vector3(0.3 * s, 0.4, 0.04))
-				am.rotation.z = 0.7 * s
-			if poison:
-				for i in 3:
-					var gl := _sph(0.05, Color("#b6ff5c"), Vector3(randf_range(-0.4, 0.4), randf_range(1.15, 1.4), randf_range(-0.4, 0.4)))
-					(gl.material_override as StandardMaterial3D).emission_enabled = true
-					(gl.material_override as StandardMaterial3D).emission = Color("#b6ff5c")
+			_crystal_fox()
+		"mantar":
+			_root_golem()
 		"kurt":
-			var fur := Color("#7d8590")
-			var light := Color("#c9ced6")
-			_sph(0.36, fur, Vector3(0, 0.62, 0), Vector3(0.85, 0.8, 1.6))
-			_sph(0.3, light, Vector3(0, 0.55, 0.18), Vector3(0.75, 0.7, 1.2))
-			# boyun yelesi
-			_sph(0.3, fur.darkened(0.2), Vector3(0, 0.78, 0.38), Vector3(1.05, 1.0, 0.8))
-			_sph(0.25, fur, Vector3(0, 0.88, 0.58))
-			_mesh(_boxm(Vector3(0.16, 0.14, 0.28)), light, Vector3(0, 0.79, 0.84))
-			_sph(0.045, Color("#151515"), Vector3(0, 0.83, 0.99))
-			for s: float in [-1.0, 1.0]:
-				var ear := _sph(0.08, fur.darkened(0.2), Vector3(0.13 * s, 1.1, 0.52), Vector3(0.7, 1.6, 0.5))
-				ear.rotation.z = -0.25 * s
-				var eye := _sph(0.042, Color("#ffd23f"), Vector3(0.1 * s, 0.94, 0.79))
-				(eye.material_override as StandardMaterial3D).emission_enabled = true
-				(eye.material_override as StandardMaterial3D).emission = Color("#ffb020")
-				_sph(0.018, Color("#151515"), Vector3(0.1 * s, 0.94, 0.825))
-				var fang := CylinderMesh.new()
-				fang.top_radius = 0.0
-				fang.bottom_radius = 0.018
-				fang.height = 0.06
-				var fm := _mesh(fang, Color.WHITE, Vector3(0.05 * s, 0.7, 0.94))
-				fm.rotation.x = PI
-				for z in [-0.35, 0.35]:
-					var lg := CapsuleMesh.new()
-					lg.radius = 0.075
-					lg.height = 0.52
-					_mesh(lg, fur.darkened(0.1), Vector3(0.17 * s, 0.25, z))
-					_sph(0.08, fur.darkened(0.3), Vector3(0.17 * s, 0.03, z + 0.04), Vector3(1, 0.6, 1.3))
-			var tail := _sph(0.1, fur, Vector3(0, 0.74, -0.66), Vector3(1, 1, 3.6))
-			tail.rotation.x = -0.5
-			_sph(0.07, light, Vector3(0, 0.6, -0.95))
-		"orumcek", "kralice":
-			var body := Color("#4a2a5e") if kind == "kralice" else Color("#2a2230")
-			if kind == "kralice":
-				_sph(0.48, body.lightened(0.1), Vector3(0, 0.6, -0.55), Vector3(1, 0.85, 1.1))
-				_crown(Vector3(0, 0.68, 0.35), 0.15)
-			_sph(0.4, body, Vector3(0, 0.5, -0.2), Vector3(1, 0.8, 1.2))
-			_sph(0.25, body, Vector3(0, 0.45, 0.35))
-			# sırttaki kırmızı kum saati deseni
-			_sph(0.12, Color("#c03030"), Vector3(0, 0.79, -0.15), Vector3(1, 0.4, 1.2))
-			_sph(0.09, Color("#c03030"), Vector3(0, 0.76, -0.42), Vector3(1, 0.4, 1))
-			for s: float in [-1.0, 1.0]:
-				for k in 4:
-					var yaw := (float(k) - 1.5) * 0.4 * s
-					var dir := Vector3(s * cos(yaw), 0, sin(yaw) * s)
-					var hip := Vector3(0.18 * s, 0.48, 0.25 - k * 0.15)
-					var knee := hip + dir * 0.42 + Vector3(0, 0.3, 0)
-					var foot := hip + dir * 0.8 + Vector3(0, -0.46, 0)
-					_limb(hip, knee, 0.045, body.lightened(0.05))
-					_limb(knee, foot, 0.035, body)
-				_sph(0.045, Color("#ff3b3b"), Vector3(0.08 * s, 0.52, 0.57))
-				_sph(0.03, Color("#ff3b3b"), Vector3(0.16 * s, 0.56, 0.52))
-				var fang := CylinderMesh.new()
-				fang.top_radius = 0.0
-				fang.bottom_radius = 0.03
-				fang.height = 0.14
-				var fm := _mesh(fang, Color("#e8e0d0"), Vector3(0.06 * s, 0.33, 0.55))
-				fm.rotation.x = PI * 0.85
+			_shadow_wolf()
+		"orumcek":
+			_skeleton("Skeleton_Warrior", ["Skeleton_Blade", "Skeleton_Shield_Small_A"], Color("#5fd0ff"))
+		"zmantar":
+			_skeleton("Skeleton_Mage", ["Skeleton_Staff", ""], Color("#c77dff"))
+		"kralice":
+			_skeleton("Skeleton_Mage", ["Skeleton_Staff", ""], Color("#c77dff"))
+			_queen_crown()
 		_:
-			var shell := Color("#8a8f8a")
-			_sph(0.6, shell, Vector3(0, 0.45, 0), Vector3(1, 0.65, 1.15))
-			# kabuk plakaları ve yosun
-			for p in [Vector3(0, 0.82, 0), Vector3(0.3, 0.7, 0.3), Vector3(-0.3, 0.7, 0.3), Vector3(0.3, 0.7, -0.3), Vector3(-0.3, 0.7, -0.3), Vector3(0, 0.66, 0.5), Vector3(0, 0.66, -0.5)]:
-				_sph(0.2, shell.darkened(0.15), p, Vector3(1, 0.35, 1))
-			_sph(0.16, Color("#5f8a3a"), Vector3(0.15, 0.86, -0.1), Vector3(1.4, 0.4, 1))
-			var rim := CylinderMesh.new()
-			rim.top_radius = 0.6
-			rim.bottom_radius = 0.62
-			rim.height = 0.08
-			_mesh(rim, Color("#c9b78a"), Vector3(0, 0.26, 0), Vector3(1, 1, 1.15))
-			_sph(0.22, Color("#6f8f5a"), Vector3(0, 0.4, 0.75))
-			for x in [-0.4, 0.4]:
-				for z in [-0.4, 0.4]:
-					_sph(0.16, Color("#6f8f5a"), Vector3(x, 0.14, z))
-			_eyes(0.09, 0.47, 0.92, 0.045)
-			_mouth(Vector3(0, 0.34, 0.95), 0.05, Color("#2a3a20"))
+			_rune_turtle()
 	if elite:
 		for m in mats:
 			m.emission_enabled = true
@@ -307,9 +179,16 @@ func tick(dt: float, hero: Hero, game) -> void:
 	flash = maxf(0.0, flash - dt)
 	lunge = maxf(0.0, lunge - dt)
 	_update_flash()
+	act_t = maxf(0.0, act_t - dt)
 	if state == "dead":
 		respawn -= dt
-		model.scale = model.scale.lerp(Vector3.ZERO, minf(1.0, dt * 8.0))
+		if ap != null:
+			# iskelet önce yere yığılır, sonra kaybolur
+			_skel_anim(false)
+			if respawn < 8.5:
+				model.scale = model.scale.lerp(Vector3.ZERO, minf(1.0, dt * 6.0))
+		else:
+			model.scale = model.scale.lerp(Vector3.ZERO, minf(1.0, dt * 8.0))
 		if respawn <= 0.0:
 			_respawn()
 		return
@@ -361,6 +240,7 @@ func tick(dt: float, hero: Hero, game) -> void:
 			if atk_cd <= 0.0:
 				atk_cd = 1.4
 				lunge = 0.25
+				_skel_action("Spellcast_Shoot" if kind != "orumcek" else "1H_Melee_Attack_Chop", 0.7)
 				game.monster_hits(self)
 	elif state == "return":
 		hp = minf(max_hp, hp + max_hp * 0.5 * dt)
@@ -397,10 +277,11 @@ func _boss_special(hero: Hero, game) -> void:
 		jump_t = JUMP_TIME
 		game.telegraph(jump_to, 3.8, JUMP_TIME, atk * 1.6, Color(1.0, 0.2, 0.15))
 	else:
-		# zehir havuzları
+		# lanet çemberleri (asasını kaldırıp büyü yapar)
+		_skel_action("Spellcast_Summon", 1.0)
 		for i in 3:
 			var off := Vector3.ZERO if i == 0 else Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
-			game.telegraph(hero.position + off, 2.6, 1.3, atk * 1.3, Color(0.4, 1.0, 0.2))
+			game.telegraph(hero.position + off, 2.6, 1.3, atk * 1.3, Color(0.75, 0.4, 1.0))
 
 
 func _move_to(t: Vector3, spd: float, dt: float, game) -> bool:
@@ -427,6 +308,10 @@ func _face(d: Vector3) -> void:
 
 
 func _animate(moving: bool) -> void:
+	if ap != null:
+		_skel_anim(moving)
+		model.position.z = sin(lunge / 0.25 * PI) * 0.15 if lunge > 0.0 else 0.0
+		return
 	var y := 0.0
 	match kind:
 		"sumuk":
@@ -450,6 +335,8 @@ func take_damage(d: float, from: Vector3) -> bool:
 	flash = 0.12
 	if state != "dead":
 		state = "chase"
+		if act_t <= 0.0 and hp > d:
+			_skel_action("Hit_A", 0.3)
 	var kb := position - from
 	kb.y = 0.0
 	if kb.length() > 0.01:
@@ -469,6 +356,8 @@ func _respawn() -> void:
 	position = home
 	state = "idle"
 	model.scale = Vector3.ONE * size_k
+	if ap != null:
+		_skel_action("Spawn_Ground_Skeletons", 1.2)
 
 
 func _update_flash() -> void:
@@ -497,7 +386,7 @@ func _mesh(mesh: Mesh, col: Color, pos: Vector3, scl := Vector3.ONE) -> MeshInst
 	mi.material_override = m
 	mi.position = pos
 	mi.scale = scl
-	model.add_child(mi)
+	(build_parent if build_parent != null else model).add_child(mi)
 	return mi
 
 func _crown(pos: Vector3, r: float) -> void:
@@ -552,3 +441,358 @@ func _limb(a: Vector3, b: Vector3, r: float, col: Color) -> void:
 	var mi := _mesh(c, col, (a + b) / 2.0)
 	var d := (b - a).normalized()
 	mi.basis = Basis(Quaternion(Vector3.UP, d))
+
+
+# ================= Kadim Uyanış yaratıkları =================
+## Parlayan parça: mats listesine girmez (vurulunca beyaz yanıp sönme ve elit altını bunu bozmaz).
+func _glow(mesh: Mesh, col: Color, pos: Vector3, scl := Vector3.ONE, e := 1.6) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = e * 0.5   # fazlası rengi beyaza çevirir
+	m.roughness = 0.4
+	mi.material_override = m
+	mi.position = pos
+	mi.scale = scl
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	model.add_child(mi)
+	return mi
+
+func _gsph(r: float, col: Color, pos: Vector3, scl := Vector3.ONE, e := 1.6) -> MeshInstance3D:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 12
+	s.rings = 6
+	return _glow(s, col, pos, scl, e)
+
+func _cone(r: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = 0.0
+	c.bottom_radius = r
+	c.height = h
+	c.radial_segments = 6
+	c.rings = 1
+	return c
+
+## Parçayı bir yöne çevirir (yerel ölçeği koruyarak).
+func _point(mi: MeshInstance3D, dir: Vector3, scl := Vector3.ONE) -> void:
+	mi.basis = Basis(Quaternion(Vector3.UP, dir.normalized())) * Basis.from_scale(scl)
+
+## Küre yüzeyine eşit dağılmış yönler.
+static func _dirs(n: int) -> Array:
+	var out: Array = []
+	for i in n:
+		var y := 1.0 - (i + 0.5) / n * 2.0
+		var r := sqrt(1.0 - y * y)
+		var a := i * 2.39996
+		out.append(Vector3(cos(a) * r, y, sin(a) * r))
+	return out
+
+
+## Lav Balçığı: içi kaynayan lav, üstü çatlak kaya kabuk.
+func _lava_slime(lava: Color) -> void:
+	var c := Vector3(0, 0.38, 0)
+	var e := Vector3(0.5, 0.39, 0.5)
+	_gsph(0.47, lava, c, Vector3(1, 0.77, 1), 1.8)
+	for d: Vector3 in _dirs(22):
+		if d.y < -0.55:
+			continue
+		var rock := Color("#2e2420").lerp(Color("#4a3a30"), randf())
+		var pl := _sph(0.2, rock, c + d * e * 0.98)
+		_point(pl, d, Vector3(1, 0.32, 1))
+	# gözler ve ağız (parlayan yarıklar)
+	for s: float in [-1.0, 1.0]:
+		_gsph(0.07, Color("#fff27a"), Vector3(0.15 * s, 0.52, 0.45), Vector3(1.3, 0.75, 0.5), 2.4).rotation.z = 0.35 * s
+	_gsph(0.1, lava.lightened(0.2), Vector3(0, 0.36, 0.48), Vector3(1.3, 0.35, 0.4), 2.0)
+	# yerde lav damlaları ve üstte kıvılcımlar
+	for p in [Vector3(0.42, 0.04, 0.2), Vector3(-0.36, 0.04, 0.28), Vector3(0.1, 0.04, -0.46)]:
+		_gsph(0.1, lava, p, Vector3(1, 0.4, 1), 1.4)
+	for i in 3:
+		_gsph(0.035, Color("#ffd27a"), Vector3(randf_range(-0.25, 0.25), randf_range(0.82, 1.0), randf_range(-0.25, 0.25)), Vector3.ONE, 2.5)
+
+
+## Magma Titanı: kaya bedenli, lav damarlı dev.
+func _magma_titan() -> void:
+	var lava := Color("#ff5a14")
+	var rock := Color("#2b2320")
+	# bacaklar
+	for s: float in [-1.0, 1.0]:
+		_gsph(0.1, lava, Vector3(0.2 * s, 0.34, 0), Vector3.ONE, 1.6)
+		_sph(0.16, rock, Vector3(0.21 * s, 0.16, 0.02), Vector3(1, 1.1, 1.15))
+	# gövde: lav çekirdek + kaya plakalar
+	var c := Vector3(0, 0.72, 0)
+	_gsph(0.36, lava, c, Vector3(1.15, 1, 0.9), 1.8)
+	for d: Vector3 in _dirs(20):
+		var pl := _sph(0.16, rock.lerp(Color("#463830"), randf()), c + d * Vector3(0.41, 0.36, 0.32))
+		_point(pl, d, Vector3(1, 0.35, 1))
+	# kafa ve boynuzlar
+	_sph(0.17, rock, Vector3(0, 1.1, 0.12), Vector3(1.1, 0.95, 1))
+	for s: float in [-1.0, 1.0]:
+		_gsph(0.032, Color("#ffb020"), Vector3(0.065 * s, 1.13, 0.28), Vector3(1.4, 0.6, 0.5), 2.6).rotation.z = 0.3 * s
+		var horn := _mesh(_cone(0.05, 0.28), Color("#1a1412"), Vector3(0.13 * s, 1.27, 0.08))
+		horn.rotation = Vector3(-0.3, 0, -0.6 * s)
+	_gsph(0.06, lava.lightened(0.2), Vector3(0, 1.03, 0.25), Vector3(1.4, 0.4, 0.5), 2.0)
+	# omuzlar, kollar ve yumruklar (eklemler parlar)
+	for s: float in [-1.0, 1.0]:
+		_sph(0.19, rock, Vector3(0.5 * s, 0.96, 0), Vector3(1, 0.85, 1))
+		_gsph(0.08, lava, Vector3(0.56 * s, 0.76, 0.02), Vector3.ONE, 1.8)
+		_sph(0.15, rock, Vector3(0.6 * s, 0.56, 0.04), Vector3(0.9, 1.4, 0.9))
+		_gsph(0.07, lava, Vector3(0.6 * s, 0.37, 0.05), Vector3.ONE, 1.8)
+		_sph(0.17, rock.lightened(0.05), Vector3(0.61 * s, 0.22, 0.07))
+	# sırtta alev dikenleri
+	for i in 5:
+		var a := (i - 2) * 0.35
+		var fl := _glow(_cone(0.06, 0.32), Color("#ff9a2e"), Vector3(sin(a) * 0.32, 1.0 + cos(a) * 0.08, -0.26), Vector3.ONE, 2.0)
+		fl.rotation = Vector3(-0.6, 0, -a)
+
+
+## Kristal Tilki: karlı kürk, sırtında ve kuyruğunda buz kristalleri.
+func _crystal_fox() -> void:
+	var fur := Color("#e6eef7")
+	var dark := Color("#9fb3cc")
+	var ice := Color("#7fe8ff")
+	_sph(0.3, fur, Vector3(0, 0.42, 0), Vector3(0.8, 0.78, 1.4))
+	_sph(0.2, fur, Vector3(0, 0.66, 0.42))
+	_sph(0.1, fur, Vector3(0, 0.6, 0.6), Vector3(0.8, 0.7, 1.5))
+	_sph(0.03, Color("#151a22"), Vector3(0, 0.63, 0.75))
+	for s: float in [-1.0, 1.0]:
+		var ear := _mesh(_cone(0.08, 0.26), fur, Vector3(0.11 * s, 0.88, 0.4))
+		ear.rotation.z = -0.3 * s
+		var inner := _glow(_cone(0.045, 0.17), ice, Vector3(0.11 * s, 0.86, 0.43), Vector3.ONE, 1.0)
+		inner.rotation.z = -0.3 * s
+		_gsph(0.035, ice, Vector3(0.085 * s, 0.7, 0.57), Vector3(1.2, 0.8, 0.6), 2.4)
+		for z in [-0.24, 0.24]:
+			var lg := CapsuleMesh.new()
+			lg.radius = 0.055
+			lg.height = 0.36
+			_mesh(lg, dark if z < 0 else fur, Vector3(0.14 * s, 0.18, z))
+			_sph(0.06, dark, Vector3(0.14 * s, 0.03, z + 0.03), Vector3(1, 0.6, 1.3))
+	# kabarık kuyruk ve ucunda kristal
+	var tail := _sph(0.17, fur, Vector3(0, 0.66, -0.52), Vector3(1, 1, 2.4))
+	tail.rotation.x = -0.75
+	_glow(_cone(0.1, 0.3), ice, Vector3(0, 0.98, -0.78), Vector3.ONE, 1.6).rotation.x = -0.6
+	# sırttaki kristaller
+	for k in [[0.0, 0.7, 0.15, 0.26, 0.0], [0.07, 0.68, -0.05, 0.2, -0.4], [-0.07, 0.68, -0.05, 0.2, 0.4], [0.0, 0.67, -0.25, 0.3, 0.0]]:
+		var cr := _glow(_cone(0.06, k[3]), ice, Vector3(k[0], k[1] + k[3] * 0.4, k[2]), Vector3.ONE, 1.4)
+		cr.rotation = Vector3(-0.25, 0, k[4])
+
+
+## Kök Golemi: yosunlu kütükten beden, yeşil parlayan rünler.
+func _root_golem() -> void:
+	var bark := Color("#5b3f28")
+	var dark := Color("#3e2a1a")
+	var moss := Color("#5d8a34")
+	var rune := Color("#8dff6a")
+	for s: float in [-1.0, 1.0]:
+		var lg := CylinderMesh.new()
+		lg.top_radius = 0.1
+		lg.bottom_radius = 0.14
+		lg.height = 0.32
+		_mesh(lg, dark, Vector3(0.15 * s, 0.16, 0))
+	_sph(0.36, bark, Vector3(0, 0.62, 0), Vector3(1, 1.15, 0.85))
+	_sph(0.2, bark, Vector3(0, 1.02, 0.05), Vector3(1, 0.9, 0.9))
+	_sph(0.21, moss, Vector3(0, 1.12, 0.02), Vector3(1.05, 0.45, 1))
+	for s: float in [-1.0, 1.0]:
+		_sph(0.15, moss, Vector3(0.3 * s, 0.9, 0), Vector3(1, 0.55, 1))
+		_gsph(0.04, rune, Vector3(0.08 * s, 1.03, 0.21), Vector3(1.4, 0.8, 0.5), 2.4)
+		var arm := CapsuleMesh.new()
+		arm.radius = 0.09
+		arm.height = 0.58
+		_mesh(arm, bark, Vector3(0.42 * s, 0.52, 0.02)).rotation.z = 0.22 * s
+		_sph(0.11, dark, Vector3(0.49 * s, 0.24, 0.04))
+		# dal boynuzlar ve yapraklar
+		var tip := Vector3(0.3 * s, 1.44, -0.06)
+		_limb(Vector3(0.1 * s, 1.14, 0), tip, 0.03, dark)
+		_sph(0.06, moss.lightened(0.15), tip + Vector3(0, 0.04, 0))
+		_limb(tip - Vector3(0.08 * s, 0.1, 0), tip + Vector3(0.06 * s, -0.02, 0.08), 0.02, dark)
+	# göğüste baklava biçimli rün ve iki yanında noktalar
+	_glow(_boxm(Vector3(0.13, 0.13, 0.03)), rune, Vector3(0, 0.68, 0.305), Vector3.ONE, 2.0).rotation.z = PI / 4
+	for s: float in [-1.0, 1.0]:
+		_gsph(0.025, rune, Vector3(0.14 * s, 0.68, 0.29), Vector3.ONE, 2.0)
+	for i in 3:
+		_gsph(0.03, rune, Vector3(randf_range(-0.3, 0.3), randf_range(1.2, 1.4), randf_range(-0.2, 0.2)), Vector3.ONE, 2.2)
+
+
+## Rün Kaplumbağası: taş kabuğunda mavi parlayan rünler ve kristaller.
+func _rune_turtle() -> void:
+	var shell := Color("#4a4f5c")
+	var skin := Color("#6a7380")
+	var rune := Color("#59d0ff")
+	_sph(0.6, shell, Vector3(0, 0.45, 0), Vector3(1, 0.65, 1.15))
+	for p in [Vector3(0, 0.82, 0), Vector3(0.3, 0.7, 0.3), Vector3(-0.3, 0.7, 0.3), Vector3(0.3, 0.7, -0.3), Vector3(-0.3, 0.7, -0.3), Vector3(0, 0.66, 0.5), Vector3(0, 0.66, -0.5)]:
+		_sph(0.2, shell.darkened(0.2), p, Vector3(1, 0.35, 1))
+		_glow(_boxm(Vector3(0.14, 0.02, 0.03)), rune, p + Vector3(0, 0.07, 0), Vector3.ONE, 1.8).rotation.y = randf() * PI
+	for k in [[0.0, 0.9, 0.0, 0.34], [0.14, 0.86, -0.12, 0.24], [-0.15, 0.86, 0.1, 0.22]]:
+		_glow(_cone(0.07, k[3]), rune, Vector3(k[0], k[1] + k[3] * 0.45, k[2]), Vector3.ONE, 1.5).rotation = Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.2, 0.2))
+	var rim := CylinderMesh.new()
+	rim.top_radius = 0.6
+	rim.bottom_radius = 0.62
+	rim.height = 0.08
+	_mesh(rim, Color("#2e323c"), Vector3(0, 0.26, 0), Vector3(1, 1, 1.15))
+	_glow(_boxm(Vector3(1.0, 0.02, 0.02)), rune, Vector3(0, 0.3, 0.68), Vector3.ONE, 1.2)
+	_sph(0.22, skin, Vector3(0, 0.4, 0.75))
+	for x in [-0.4, 0.4]:
+		for z in [-0.4, 0.4]:
+			_sph(0.16, skin, Vector3(x, 0.14, z))
+	for s: float in [-1.0, 1.0]:
+		_gsph(0.045, rune, Vector3(0.09 * s, 0.47, 0.93), Vector3(1.3, 0.8, 0.6), 2.4)
+
+
+## Gölge Kurdu: kara kürk, mor alevden yele.
+func _shadow_wolf() -> void:
+	var fur := Color("#24202e")
+	var light := Color("#3b3550")
+	var flame := Color("#b46bff")
+	_sph(0.36, fur, Vector3(0, 0.62, 0), Vector3(0.85, 0.8, 1.6))
+	_sph(0.3, light, Vector3(0, 0.55, 0.18), Vector3(0.75, 0.7, 1.2))
+	_sph(0.3, fur, Vector3(0, 0.78, 0.38), Vector3(1.05, 1.0, 0.8))
+	_sph(0.25, fur, Vector3(0, 0.88, 0.58))
+	_mesh(_boxm(Vector3(0.16, 0.14, 0.28)), light, Vector3(0, 0.79, 0.84))
+	_sph(0.045, Color("#0c0a10"), Vector3(0, 0.83, 0.99))
+	for s: float in [-1.0, 1.0]:
+		var ear := _mesh(_cone(0.08, 0.22), fur, Vector3(0.13 * s, 1.12, 0.52))
+		ear.rotation.z = -0.25 * s
+		_gsph(0.045, Color("#e2b8ff"), Vector3(0.1 * s, 0.94, 0.79), Vector3(1.3, 0.8, 0.6), 2.8)
+		var fang := _mesh(_cone(0.018, 0.07), Color.WHITE, Vector3(0.05 * s, 0.7, 0.94))
+		fang.rotation.x = PI
+		for z in [-0.35, 0.35]:
+			var lg := CapsuleMesh.new()
+			lg.radius = 0.075
+			lg.height = 0.52
+			_mesh(lg, fur, Vector3(0.17 * s, 0.25, z))
+			_sph(0.08, Color("#141018"), Vector3(0.17 * s, 0.03, z + 0.04), Vector3(1, 0.6, 1.3))
+	# boyundan kuyruğa uzanan alev yele
+	for i in 9:
+		var t := float(i) / 8.0
+		var p := Vector3(0, 1.0 - t * 0.12, 0.5 - t * 0.9)
+		var h := 0.34 - absf(t - 0.25) * 0.2
+		var fl := _glow(_cone(0.07, h), flame, p + Vector3(0, h * 0.35, 0), Vector3.ONE, 1.6 + 0.6 * (i % 2))
+		fl.rotation.x = -0.5
+	var tail := _sph(0.1, fur, Vector3(0, 0.74, -0.66), Vector3(1, 1, 3.6))
+	tail.rotation.x = -0.5
+	_glow(_cone(0.09, 0.3), flame, Vector3(0, 0.95, -1.0), Vector3.ONE, 2.0).rotation.x = -1.0
+
+
+# ---------------- İskeletler (animasyonlu KayKit modelleri) ----------------
+const SKEL_SCALE := 0.78
+var build_parent: Node3D      # parçalar geçici olarak buraya eklenir (ör. kafa kemiği)
+var rig: Node3D
+var ap: AnimationPlayer
+var cur_anim := ""
+var act_t := 0.0             # saldırı/vurulma animasyonu bitene kadar
+
+func _skeleton(file: String, items: Array, eye_col: Color) -> void:
+	rig = load("res://models/skeletons/%s.glb" % file).instantiate()
+	rig.scale = Vector3.ONE * SKEL_SCALE
+	model.add_child(rig)
+	var sk: Skeleton3D = rig.find_child("Skeleton3D", true, false)
+	for i in 2:
+		if items[i] == "":
+			continue
+		var att := BoneAttachment3D.new()
+		att.bone_name = "handslot.r" if i == 0 else "handslot.l"
+		sk.add_child(att)
+		att.add_child(load("res://models/skeletons/%s.gltf" % items[i]).instantiate())
+	_skel_mats(rig, eye_col)
+	ap = rig.find_child("AnimationPlayer", true, false)
+	_play("Idle")
+	if file == "Skeleton_Mage":
+		# asanın ucunda büyü ışığı
+		var hand := BoneAttachment3D.new()
+		hand.bone_name = "handslot.r"
+		sk.add_child(hand)
+		var orb := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.12
+		sm.height = 0.24
+		orb.mesh = sm
+		var om := StandardMaterial3D.new()
+		om.albedo_color = eye_col
+		om.emission_enabled = true
+		om.emission = eye_col
+		om.emission_energy_multiplier = 1.2
+		orb.material_override = om
+		orb.position = Vector3(0, 1.05, 0)
+		hand.add_child(orb)
+
+
+## İskeletin malzemelerini kopyalar (vurulunca yanıp sönsün diye); gözler renkli parlar.
+func _skel_mats(n: Node, eye_col: Color) -> void:
+	if n is MeshInstance3D and n.mesh != null:
+		for i in n.mesh.get_surface_count():
+			var m0 = n.get_surface_override_material(i)
+			if m0 == null:
+				m0 = n.mesh.surface_get_material(i)
+			if not (m0 is StandardMaterial3D):
+				continue
+			var m: StandardMaterial3D = m0.duplicate()
+			if str(n.name).ends_with("_Eyes"):
+				m.albedo_texture = null
+				m.albedo_color = eye_col
+				m.emission_enabled = true
+				m.emission = eye_col
+				m.emission_energy_multiplier = 1.5
+			else:
+				mats.append(m)
+			n.set_surface_override_material(i, m)
+	for c in n.get_children():
+		_skel_mats(c, eye_col)
+
+
+func _play(a: String, blend := 0.2, spd := 1.0) -> void:
+	if ap == null or cur_anim == a:
+		return
+	cur_anim = a
+	ap.play(a, blend, spd)
+
+
+## İskelet animasyonu: dolaşma, koşma, saldırı, ölüm.
+func _skel_anim(moving: bool) -> void:
+	if state == "dead":
+		_play("Death_C_Skeletons", 0.1)
+		return
+	if act_t > 0.0:
+		return
+	if moving:
+		_play("Running_B" if state == "chase" else "Walking_D_Skeletons", 0.2, 1.1 if state == "chase" else 0.9)
+	else:
+		_play("Idle_Combat" if state == "chase" else "Idle")
+
+
+func _skel_action(a: String, dur: float) -> void:
+	if ap == null:
+		return
+	cur_anim = ""
+	_play(a, 0.08, ap.get_animation(a).length / dur)
+	act_t = dur
+
+
+## Kemik Kraliçe: şapka yerine kafasına bağlı altın taç ve mor ruh dikenleri.
+func _queen_crown() -> void:
+	var sk: Skeleton3D = rig.find_child("Skeleton3D", true, false)
+	var hat := rig.find_child("Skeleton_Mage_Hat", true, false)
+	if hat != null:
+		hat.queue_free()
+	var att := BoneAttachment3D.new()
+	att.bone_name = "head"
+	sk.add_child(att)
+	build_parent = att
+	_crown(Vector3(0, 0.98, 0.02), 0.36)
+	build_parent = null
+	for i in 7:
+		var a := (i - 3) * 0.42
+		var sp := MeshInstance3D.new()
+		sp.mesh = _cone(0.07, 0.55 - absf(i - 3) * 0.08)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("#c77dff")
+		m.emission_enabled = true
+		m.emission = Color("#c77dff")
+		m.emission_energy_multiplier = 0.8
+		sp.material_override = m
+		sp.position = Vector3(sin(a) * 0.5, 0.75 + cos(a) * 0.35, -0.35)
+		sp.rotation = Vector3(-0.5, 0, -a * 0.9)
+		att.add_child(sp)

@@ -250,13 +250,13 @@ const ZONES := {
 		"ambient": "#8fa6c8", "sun": 0.9, "sky_top": "#4f9be0", "sky_hor": "#d6eef8",
 	},
 	"magara": {
-		"name": "Sümük Mağarası", "sub": "Zindan  ·  Seviye 5–8", "min_lvl": 5, "dungeon": true, "parent": "cayir",
+		"name": "Magma Mağarası", "sub": "Zindan  ·  Seviye 5–8", "min_lvl": 5, "dungeon": true, "parent": "cayir",
 		"ground": "#1a191f", "patch": "#0e0d12", "dirt": "#6a6672", "wall": "#4b4854", "fog": 0.012,
 		"ambient": "#4a4560", "sun": 0.12, "sky_top": "#050508", "sky_hor": "#0c0c12",
 		"mobs": ["sumuk", "sumuk", "mantar"], "lv": [5, 7], "boss": "kral_sumuk", "boss_lv": 8, "deco": "#5fd35f",
 	},
 	"yuva": {
-		"name": "Örümcek Yuvası", "sub": "Zindan  ·  Seviye 15–18", "min_lvl": 15, "dungeon": true, "parent": "orman",
+		"name": "Kemik Yuvası", "sub": "Zindan  ·  Seviye 15–18", "min_lvl": 15, "dungeon": true, "parent": "orman",
 		"ground": "#17121b", "patch": "#0b080e", "dirt": "#5c5068", "wall": "#3d3346", "fog": 0.012,
 		"ambient": "#4a3a5c", "sun": 0.12, "sky_top": "#050308", "sky_hor": "#0c0810",
 		"mobs": ["orumcek", "orumcek", "zmantar", "kurt"], "lv": [15, 17], "boss": "kralice", "boss_lv": 18, "deco": "#e8e0f0",
@@ -1821,22 +1821,22 @@ func _update_telegraphs(dt: float) -> void:
 # ---------------- Canavar avlanma alanları ----------------
 # Her alan: [başlangıç noktasına uzaklık, en düşük sv, en yüksek sv, türler, sayı, ad]
 const CAMPS_CAYIR := [
-	[30.0, 1, 2, ["sumuk"], 8, "Sümük Çayırı"],
-	[40.0, 2, 3, ["sumuk", "tavsan"], 8, "Sümük Çayırı"],
-	[50.0, 3, 4, ["tavsan", "sumuk"], 8, "Tavşan Bayırı"],
-	[60.0, 4, 5, ["tavsan"], 7, "Tavşan Bayırı"],
-	[70.0, 5, 6, ["mantar", "tavsan"], 8, "Mantar Korusu"],
-	[80.0, 6, 7, ["mantar"], 7, "Mantar Korusu"],
-	[92.0, 7, 8, ["kaplumbaga", "mantar"], 7, "Kaplumbağa Kıyısı"],
-	[104.0, 9, 10, ["kaplumbaga", "mantar"], 7, "Kaplumbağa Kıyısı"],
+	[30.0, 1, 2, ["sumuk"], 8, "Lav Çukuru"],
+	[40.0, 2, 3, ["sumuk", "tavsan"], 8, "Lav Çukuru"],
+	[50.0, 3, 4, ["tavsan", "sumuk"], 8, "Kristal Bayırı"],
+	[60.0, 4, 5, ["tavsan"], 7, "Kristal Bayırı"],
+	[70.0, 5, 6, ["mantar", "tavsan"], 8, "Kök Korusu"],
+	[80.0, 6, 7, ["mantar"], 7, "Kök Korusu"],
+	[92.0, 7, 8, ["kaplumbaga", "mantar"], 7, "Rün Kıyısı"],
+	[104.0, 9, 10, ["kaplumbaga", "mantar"], 7, "Rün Kıyısı"],
 ]
 const CAMPS_ORMAN := [
-	[34.0, 10, 11, ["kurt"], 7, "Kurt İni"],
-	[50.0, 11, 12, ["orumcek", "kurt"], 7, "Örümcek Yuvası"],
-	[66.0, 12, 14, ["kurt", "orumcek"], 7, "Kurt İni"],
-	[84.0, 14, 15, ["zmantar", "orumcek"], 7, "Zehirli Mantarlık"],
-	[102.0, 15, 17, ["orumcek", "zmantar"], 7, "Örümcek Yuvası"],
-	[124.0, 17, 18, ["zmantar", "kurt"], 7, "Zehirli Mantarlık"],
+	[34.0, 10, 11, ["kurt"], 7, "Gölge İni"],
+	[50.0, 11, 12, ["orumcek", "kurt"], 7, "Kemik Mezarlığı"],
+	[66.0, 12, 14, ["kurt", "orumcek"], 7, "Gölge İni"],
+	[84.0, 14, 15, ["zmantar", "orumcek"], 7, "Büyücü Sunağı"],
+	[102.0, 15, 17, ["orumcek", "zmantar"], 7, "Kemik Mezarlığı"],
+	[124.0, 17, 18, ["zmantar", "kurt"], 7, "Büyücü Sunağı"],
 	[150.0, 19, 20, ["orumcek", "zmantar", "kurt"], 8, "Karanlık Koru"],
 ]
 const CAMP_R := 24.0

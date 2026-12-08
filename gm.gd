@@ -61,8 +61,46 @@ void fragment() {
 }
 """
 
+## Altın kanat: koyudan parlağa altın, üstünden kayan ışık şeridi ve yanıp sönen yıldızlar.
+const GOLD := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform float glow = 1.0;
+uniform float star_scale = 12.0;
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+float h(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+void fragment() {
+	float g = clamp(lp.y * 0.55 + 0.25, 0.0, 1.0);
+	vec3 base = mix(vec3(0.78, 0.42, 0.06), vec3(1.0, 0.88, 0.38), g);
+	float band = abs(fract(lp.y * 0.6 - lp.x * 0.3 - TIME * 0.5) - 0.5);
+	float sweep = smoothstep(0.12, 0.0, band);
+	vec3 q = lp * star_scale;
+	vec3 cell = floor(q);
+	float r = h(cell);
+	float d = length(fract(q) - 0.5);
+	float star = step(0.8, r) * smoothstep(0.3, 0.0, d) * (0.5 + 0.5 * sin(TIME * 4.0 + r * 60.0));
+	ALBEDO = base * 0.7;
+	METALLIC = 0.85;
+	ROUGHNESS = 0.22;
+	EMISSION = base * 0.85 * glow + vec3(1.0, 0.93, 0.62) * sweep * 1.0 * glow + vec3(1.0, 0.98, 0.88) * star * 3.0;
+}
+"""
+
 static var _cosmic: Shader
 static var _ring: Shader
+static var _gold: Shader
+
+
+static func gold_mat(glow := 1.0, scale := 12.0) -> ShaderMaterial:
+	if _gold == null:
+		_gold = Shader.new()
+		_gold.code = GOLD
+	var m := ShaderMaterial.new()
+	m.shader = _gold
+	m.set_shader_parameter("glow", glow)
+	m.set_shader_parameter("star_scale", scale)
+	return m
 
 
 static func cosmic_mat(glow := 1.0, scale := 14.0) -> ShaderMaterial:
@@ -81,8 +119,8 @@ static func cosmic_mat(glow := 1.0, scale := 14.0) -> ShaderMaterial:
 ## Kozmik kanatlar: "R" ve "L" dönme noktalarıyla (Wings.flap ile çırpılır).
 static func wings() -> Node3D:
 	var root := Node3D.new()
-	var mat := cosmic_mat(1.2, 9.0)
-	var edge := cosmic_mat(2.2, 12.0)
+	var mat := gold_mat(1.1, 9.0)
+	var edge := gold_mat(1.25, 12.0)
 	for side: float in [1.0, -1.0]:
 		var piv := Node3D.new()
 		piv.name = "R" if side > 0 else "L"
@@ -108,10 +146,44 @@ static func wings() -> Node3D:
 				mi.position = Vector3(f * length * 0.16, length * 0.04, 0.02 + li * 0.03)
 				wing.add_child(mi)
 		# kanat ucunda parlayan yıldız
-		var star := _orb(0.07, C3, 4.0)
+		var star := _orb(0.08, Color(1.0, 0.85, 0.35), 4.0)
 		star.position = Vector3(0.75, 1.25, 0.05)
 		wing.add_child(star)
+	root.add_child(_gold_dust())
 	return root
+
+
+## Kanatlardan dökülen altın kıvılcımlar (karakter yürürken arkasında iz bırakır).
+static func _gold_dust() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 46
+	p.lifetime = 1.8
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(1.0, 0.55, 0.08)
+	p.position = Vector3(0, 0.7, -0.05)
+	p.direction = Vector3(0, -1, 0)
+	p.spread = 35.0
+	p.initial_velocity_min = 0.1
+	p.initial_velocity_max = 0.4
+	p.gravity = Vector3(0, -0.5, 0)
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.2
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.2))
+	curve.add_point(Vector2(0.2, 1.0))
+	curve.add_point(Vector2(1, 0.0))
+	p.scale_amount_curve = curve
+	var q := QuadMesh.new()
+	q.size = Vector2(0.07, 0.07)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_color = Color(1.0, 0.82, 0.3)
+	q.material = m
+	p.mesh = q
+	return p
 
 
 ## Başın üstünde dönen kozmik taç (halka + yıldız kristaller).
