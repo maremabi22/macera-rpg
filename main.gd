@@ -28,6 +28,14 @@ var full_msg_t := 0.0
 var skill_cd := [0.0, 0.0, 0.0]
 var projectiles: Array = []  # uçan büyüler ve bıçaklar
 var strikes: Array = []      # gökten düşen meteorlar
+# altın, dükkân ve iksirler
+const POTION_KEYS := ["can", "mana", "parsomen"]
+var potion_cd := 0.0
+var merchants: Array = []    # tüccarların yerleri (Vector3)
+var shop_ui: ShopUI
+var shop_btn: Button
+var stock: Array = []
+var stock_lvl := -1
 var dash_t := 0.0
 var dash_dir := Vector3.FORWARD
 var dash_hit: Array = []
@@ -96,6 +104,23 @@ func _ready() -> void:
 	bag_ui.game = self
 	ui.add_child(bag_ui)
 	bag_ui.hide()
+	shop_ui = ShopUI.new()
+	shop_ui.game = self
+	ui.add_child(shop_ui)
+	shop_ui.hide()
+	shop_btn = _btn("Dükkân", Color("#e8a91c"))
+	shop_btn.anchor_left = 0.5
+	shop_btn.anchor_right = 0.5
+	shop_btn.anchor_top = 1.0
+	shop_btn.anchor_bottom = 1.0
+	shop_btn.offset_left = -110
+	shop_btn.offset_right = 110
+	shop_btn.offset_top = -190
+	shop_btn.offset_bottom = -120
+	shop_btn.add_theme_font_size_override("font_size", 28)
+	shop_btn.pressed.connect(open_shop)
+	ui.add_child(shop_btn)
+	shop_btn.hide()
 	map_ui = MapUI.new()
 	map_ui.game = self
 	ui.add_child(map_ui)
@@ -213,6 +238,7 @@ func _load_zone(z: String) -> void:
 	fade_mats.clear()
 	gates.clear()
 	map_houses.clear()
+	merchants.clear()
 	walk.clear()
 	telegraphs.clear()    # düğümleri world ile birlikte silindi
 	projectiles.clear()
@@ -322,6 +348,7 @@ func _build_cayir() -> void:
 	_inst(well, Color("#9a9a9a"), Vector3(4, 0.45, -3))
 	_inst(_disc(0.85), Color("#3f8fd8"), Vector3(4, 0.92, -3))
 	_add_obstacle(Vector2(4, -3), 1.1)
+	_merchant(Vector3(-5.0, 0, -4.5), 0.5)
 	_gate(Vector3(sin(north), 0, cos(north)) * 112.0, north, "orman")
 	_gate(Vector3(sin(east), 0, cos(east)) * 58.0, east, "magara", "cave")
 	_build_nature()
@@ -342,6 +369,7 @@ func _build_orman() -> void:
 	_gate(Vector3(-112.0, 0, 0), -PI / 2, "cayir")
 	_gate(Vector3(sin(PI * 0.75), 0, cos(PI * 0.75)) * 62.0, PI * 0.75, "yuva", "cave")
 	_campfire(Vector3(-101, 0, -3.5))
+	_merchant(Vector3(-96.5, 0, -5.5), -0.4)
 	_build_forest()
 
 
@@ -493,6 +521,87 @@ func _campfire(pos: Vector3) -> void:
 	light.position = pos + Vector3(0, 1.2, 0)
 	world.add_child(light)
 	_add_obstacle(Vector2(pos.x, pos.z), 0.8)
+
+
+## Tüccar: tezgâh, tente ve satıcı.
+func _merchant(pos: Vector3, rot: float) -> void:
+	var g := Node3D.new()
+	g.position = pos
+	g.rotation.y = rot
+	world.add_child(g)
+	var wood := Color("#8a5a2b")
+	# tezgâh
+	_inst(_box(Vector3(2.8, 0.9, 0.9)), wood, Vector3(0, 0.45, 0.6), g)
+	_inst(_box(Vector3(3.0, 0.08, 1.05)), wood.lightened(0.15), Vector3(0, 0.93, 0.6), g)
+	for sx in [-1.35, 1.35]:
+		for sz in [0.2, -0.9]:
+			_inst(_box(Vector3(0.12, 2.6, 0.12)), wood.darkened(0.2), Vector3(sx, 1.3, sz), g)
+	# çizgili tente
+	for i in 6:
+		var col := Color("#e0574a") if i % 2 == 0 else Color("#f4ead2")
+		var t := _inst(_box(Vector3(0.5, 0.06, 1.6)), col, Vector3(-1.25 + i * 0.5, 2.7, -0.3), g)
+		t.rotation.x = -0.25
+	# tezgâhtaki iksirler ve altın kesesi
+	for i in 3:
+		var b := SphereMesh.new()
+		b.radius = 0.13
+		b.height = 0.26
+		_inst(b, [Color("#e8443a"), Color("#3a7cf0"), Color("#e8443a")][i], Vector3(-0.9 + i * 0.35, 1.1, 0.6), g)
+	var bag := SphereMesh.new()
+	bag.radius = 0.22
+	bag.height = 0.38
+	_inst(bag, Color("#e8a91c"), Vector3(0.8, 1.15, 0.6), g)
+	# fıçılar
+	var barrel := CylinderMesh.new()
+	barrel.top_radius = 0.32
+	barrel.bottom_radius = 0.32
+	barrel.height = 0.8
+	_inst(barrel, wood.darkened(0.1), Vector3(1.9, 0.4, 0.3), g)
+	_inst(barrel, wood.darkened(0.25), Vector3(2.1, 0.4, -0.5), g)
+	# satıcı (tezgâhın arkasında)
+	var body := CylinderMesh.new()
+	body.top_radius = 0.24
+	body.bottom_radius = 0.34
+	body.height = 1.0
+	_inst(body, Color("#3f7d4a"), Vector3(0, 1.0, -0.35), g)
+	_inst(_box(Vector3(0.42, 0.5, 0.06)), Color("#efe2d0"), Vector3(0, 1.0, -0.06), g)
+	var head := SphereMesh.new()
+	head.radius = 0.24
+	head.height = 0.48
+	_inst(head, Color("#f2c79b"), Vector3(0, 1.75, -0.35), g)
+	_inst(_box(Vector3(0.26, 0.06, 0.05)), Color("#4a2e1a"), Vector3(0, 1.68, -0.12), g)
+	for sx in [-0.08, 0.08]:
+		var e := SphereMesh.new()
+		e.radius = 0.035
+		e.height = 0.07
+		_inst(e, Color("#1a1a1a"), Vector3(sx, 1.79, -0.13), g)
+	var hat := CylinderMesh.new()
+	hat.top_radius = 0.2
+	hat.bottom_radius = 0.34
+	hat.height = 0.22
+	_inst(hat, Color("#7a4a2a"), Vector3(0, 2.0, -0.35), g)
+	var lbl := Label3D.new()
+	lbl.text = "Tüccar"
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 56
+	lbl.outline_size = 14
+	lbl.pixel_size = 0.0075
+	lbl.modulate = Color("#ffd23f")
+	lbl.position = Vector3(0, 3.3, 0)
+	g.add_child(lbl)
+	var w := g.transform * Vector3(0, 0, 0.1)
+	_add_obstacle(Vector2(w.x, w.z), 1.4)
+	for sx in [-1.0, 1.0]:
+		var ww := g.transform * Vector3(sx * 1.1, 0, 0.3)
+		_add_obstacle(Vector2(ww.x, ww.z), 0.8)
+	merchants.append(g.transform * Vector3(0, 0, 1.6))
+
+
+func near_merchant() -> bool:
+	for mp in merchants:
+		if Vector2(hero.position.x - mp.x, hero.position.z - mp.z).length() < 3.2:
+			return true
+	return false
 
 
 func _near_path(p: Vector2, w: float) -> bool:
@@ -1040,6 +1149,8 @@ func _process(dt: float) -> void:
 	_update_loot(dt)
 	_update_gates(dt)
 	_update_telegraphs(dt)
+	potion_cd = maxf(0.0, potion_cd - dt)
+	shop_btn.visible = not dead and near_merchant()
 	_update_projectiles(dt)
 	_update_strikes(dt)
 	for m in monsters:
@@ -1467,6 +1578,15 @@ func _monster_killed(m: Monster) -> void:
 	overlay.pop_text(m.position + Vector3(0, m.top_h() + 0.6, 0), "+%d EXP" % gain, Color("#7cc4ff"), false)
 	_burst(m.position + Vector3(0, 0.5, 0), GOLD if m.elite else Color("#e8f5c8"), 18)
 	_roll_drops(m)
+	var gold := int((2.0 + m.level * 1.5) * randf_range(0.8, 1.2))
+	if m.elite:
+		gold *= 4
+	if m.is_boss:
+		gold = 150 if m.level < 12 else 600
+	if diff >= 5:
+		gold = maxi(1, gold / 3)
+	hero.gold += gold
+	overlay.pop_text(m.position + Vector3(0, m.top_h() + 1.1, 0), "+%d altın" % gold, GOLD, false)
 	if m.is_boss:
 		overlay.banner("BOSS YENİLDİ!", "%s yenildi  ·  çıkış kapısı açıldı" % m.display_name, Color("#ff9a2e"))
 		shake = 0.5
@@ -1607,6 +1727,101 @@ func open_bag() -> void:
 	bag_ui.open()
 
 
+func open_shop() -> void:
+	if dead or not playing or ui_open:
+		return
+	ui_open = true
+	_freeze_input()
+	bag_btn.hide()
+	shop_btn.hide()
+	shop_ui.open()
+
+
+func close_shop() -> void:
+	ui_open = false
+	shop_ui.hide()
+	bag_btn.show()
+	update_bag_btn()
+	_save()
+
+
+## Dükkândaki eşyalar; seviye atlayınca yenilenir.
+func shop_stock() -> Array:
+	if stock_lvl != hero.level:
+		stock_lvl = hero.level
+		stock.clear()
+		for i in 6:
+			stock.append(Items.roll_shop(hero.level))
+	return stock
+
+
+func potion_info(p: String) -> Dictionary:
+	var L := hero.level if hero != null else 1
+	match p:
+		"can":
+			return {"name": "Can İksiri", "desc": "Canının %40'ını hemen doldurur", "price": 10 + L * 3}
+		"mana":
+			return {"name": "Mana İksiri", "desc": "Manının %50'sini hemen doldurur", "price": 8 + L * 2}
+	return {"name": "Işınlanma Parşömeni", "desc": "Nerede olursan ol köye ışınlar", "price": 40}
+
+
+func potion_center(i: int) -> Vector2:
+	var vs := get_viewport().get_visible_rect().size
+	return Vector2(76 + i * 84, vs.y - 300)
+
+
+func use_potion(i: int) -> void:
+	if dead or ui_open or not playing:
+		return
+	var p: String = POTION_KEYS[i]
+	var info := potion_info(p)
+	if int(hero.potions.get(p, 0)) <= 0:
+		overlay.notify("%s kalmadı. Tüccardan alabilirsin" % info["name"], Color(1, 1, 1, 0.8))
+		return
+	if p == "parsomen":
+		hero.potions[p] -= 1
+		_burst(hero.position + Vector3(0, 1, 0), Color("#b98bff"), 30)
+		_recall()
+		return
+	if potion_cd > 0.0:
+		return
+	if p == "can" and hero.hp >= hero.max_hp():
+		overlay.notify("Canın zaten dolu", Color(1, 1, 1, 0.8))
+		return
+	if p == "mana" and hero.mana >= hero.max_mana():
+		overlay.notify("Manan zaten dolu", Color(1, 1, 1, 0.8))
+		return
+	hero.potions[p] -= 1
+	potion_cd = 1.0
+	if p == "can":
+		_heal(hero.max_hp() * 0.4)
+		_burst(hero.position + Vector3(0, 1, 0), Color("#ff6b6b"), 16)
+	else:
+		hero.mana = minf(hero.max_mana(), hero.mana + hero.max_mana() * 0.5)
+		_burst(hero.position + Vector3(0, 1, 0), Color("#6b9bff"), 16)
+
+
+## Işınlanma parşömeni: köy meydanına dön.
+func _recall() -> void:
+	_freeze_input()
+	ui_open = true
+	var tw := create_tween()
+	tw.tween_property(fade_rect, "color:a", 1.0, 0.4)
+	await tw.finished
+	if zone != "cayir":
+		_load_zone("cayir")
+	hero.position = zone_spawn()
+	hero.facing = 0.0
+	cam.position = hero.position + CAM_OFF
+	gate_cd = 2.0
+	overlay.show_region(ZONES["cayir"]["name"], ZONES["cayir"]["sub"])
+	_save()
+	var tw2 := create_tween()
+	tw2.tween_property(fade_rect, "color:a", 0.0, 0.4)
+	await tw2.finished
+	ui_open = false
+
+
 func open_map() -> void:
 	if dead or not playing or ui_open:
 		return
@@ -1630,6 +1845,9 @@ func close_bag() -> void:
 func _unhandled_key_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode >= KEY_1 and ev.keycode <= KEY_3:
 		use_skill(ev.keycode - KEY_1)
+		return
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode in [KEY_Q, KEY_E, KEY_R]:
+		use_potion([KEY_Q, KEY_E, KEY_R].find(ev.keycode))
 		return
 	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_M:
 		if map_ui.visible:
@@ -1725,6 +1943,10 @@ func _input(ev: InputEvent) -> void:
 			for i in 3:
 				if ev.position.distance_to(skill_center(i)) < 54.0:
 					use_skill(i)
+					return
+			for i in 3:
+				if ev.position.distance_to(potion_center(i)) < 38.0:
+					use_potion(i)
 					return
 			if ev.position.distance_to(attack_center()) < 95.0:
 				atk_touch = ev.index
@@ -1953,6 +2175,9 @@ func _continue() -> void:
 	_make_previews()
 	_begin(str(saved.get("gender", "erkek")), str(saved["name"]), int(saved["level"]), int(saved["xp"]),
 		saved.get("bag", []), saved.get("gear", {}), str(saved.get("zone", "cayir")), saved.get("points", {}))
+	hero.gold = int(saved.get("gold", 0))
+	hero.potions = saved.get("potions", hero.potions).duplicate()
+	_save()
 
 
 func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary, z: String, pts: Dictionary) -> void:
@@ -2008,6 +2233,8 @@ func _load() -> void:
 			"zone": cf.get_value("k", "zone", "cayir"),
 			"cls": cf.get_value("k", "cls", "savasci"),  # eski kayıtlar Savaşçı olur
 			"points": cf.get_value("k", "points", {}),
+			"gold": cf.get_value("k", "gold", 0),
+			"potions": cf.get_value("k", "potions", {"can": 2, "mana": 1, "parsomen": 0}),
 		}
 
 
@@ -2024,6 +2251,8 @@ func _save() -> void:
 	cf.set_value("k", "zone", zone)
 	cf.set_value("k", "cls", hero.cls)
 	cf.set_value("k", "points", hero.points)
+	cf.set_value("k", "gold", hero.gold)
+	cf.set_value("k", "potions", hero.potions)
 	cf.save(SAVE_PATH)
 
 

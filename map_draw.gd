@@ -40,6 +40,15 @@ static func draw(ci: CanvasItem, game, c: Vector2, scale: float, origin: Vector2
 		var hp: Vector2 = to_s.call(h)
 		var hs := maxf(4.0, 3.6 * scale)
 		ci.draw_rect(Rect2(hp - Vector2(hs, hs) / 2.0, Vector2(hs, hs)), Color("#c2563f"))
+	# tüccarlar (altın para)
+	for mp in game.merchants:
+		var sp: Vector2 = to_s.call(Vector2(mp.x, mp.z))
+		var cr := 6.0 if mini else 8.0
+		ci.draw_circle(sp, cr + 1.5, Color.BLACK)
+		ci.draw_circle(sp, cr, Color("#ffd23f"))
+		ci.draw_circle(sp, cr * 0.5, Color("#e8a91c"))
+		if not mini:
+			_label(ci, sp + Vector2(0, -cr - 8), "Tüccar", 18, Color("#ffd23f"))
 	# geçit kapıları
 	for g in game.gates:
 		var gp: Vector2 = to_s.call(Vector2(g["pos"].x, g["pos"].z))

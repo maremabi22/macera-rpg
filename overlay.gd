@@ -161,7 +161,7 @@ func _boss_bar(h: Hero) -> void:
 func _hud(h: Hero) -> void:
 	var x := 36.0
 	var y := 18.0
-	panel_sb.draw(get_canvas_item(), Rect2(x, y, 340, 140))
+	panel_sb.draw(get_canvas_item(), Rect2(x, y, 340, 166))
 	_text_l(Vector2(x + 18, y + 34), h.hero_name, 22, Color.WHITE)
 	var cn: String = h.cdata()["name"]
 	var nw := font.get_string_size(h.hero_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
@@ -175,6 +175,8 @@ func _hud(h: Hero) -> void:
 	_text_c(Vector2(x + 170, y + 94), "Mana %d / %d" % [int(h.mana), int(h.max_mana())], 14, Color.WHITE)
 	_bar(Vector2(x + 18, y + 106), Vector2(304, 18), float(h.xp) / h.xp_need(), Color("#b98bff"))
 	_text_c(Vector2(x + 170, y + 121), "EXP %d / %d" % [h.xp, h.xp_need()], 14, Color.WHITE)
+	draw_coin(self, Vector2(x + 30, y + 146), 9.0)
+	_text_l(Vector2(x + 46, y + 153), "%d altın" % h.gold, 18, GOLD)
 	_text_c(Vector2(size.x / 2, 36), game.ZONES[game.zone]["name"], 20, Color(1, 1, 1, 0.85))
 
 
@@ -204,6 +206,47 @@ func _controls() -> void:
 	_text_c(ac + Vector2(0, 52), "Saldır", 20, Color.WHITE)
 	for i in 3:
 		_skill_btn(i)
+	for i in 3:
+		_potion_btn(i)
+
+
+func _potion_btn(i: int) -> void:
+	var c: Vector2 = game.potion_center(i)
+	var p: String = game.POTION_KEYS[i]
+	var n := int(game.hero.potions.get(p, 0))
+	var cd: float = game.potion_cd
+	draw_circle(c, 34, Color(0.1, 0.12, 0.18, 0.75))
+	draw_arc(c, 34, 0, TAU, 32, Color(1, 1, 1, 0.35 if n > 0 else 0.15), 2, true)
+	draw_potion(self, p, c + Vector2(0, -2), 0.72 if n > 0 else 0.6)
+	if n <= 0:
+		draw_circle(c, 34, Color(0, 0, 0, 0.45))
+	elif cd > 0.0 and p != "parsomen":
+		draw_circle(c, 34, Color(0, 0, 0, 0.4))
+	# adet rozeti
+	draw_circle(c + Vector2(24, 22), 13, Color("#1b1f2a"))
+	_text_c(c + Vector2(24, 28), str(n), 16, Color.WHITE if n > 0 else Color(1, 1, 1, 0.5))
+
+
+## Altın para simgesi.
+func draw_coin(ci: CanvasItem, c: Vector2, r: float) -> void:
+	ci.draw_circle(c, r, Color("#e8a91c"))
+	ci.draw_circle(c, r * 0.72, GOLD)
+	ci.draw_rect(Rect2(c - Vector2(r * 0.15, r * 0.45), Vector2(r * 0.3, r * 0.9)), Color("#e8a91c"))
+
+
+## İksir şişesi ya da parşömen simgesi (dükkânda da kullanılır).
+func draw_potion(ci: CanvasItem, p: String, c: Vector2, k: float) -> void:
+	if p == "parsomen":
+		ci.draw_rect(Rect2(c + Vector2(-18, -14) * k, Vector2(36, 28) * k), Color("#efe0b8"))
+		for sx in [-1.0, 1.0]:
+			ci.draw_circle(c + Vector2(20 * sx, 0) * k, 7 * k, Color("#c9b183"))
+		ci.draw_circle(c, 6 * k, Color("#a070ff"))
+		return
+	var col := Color("#e8443a") if p == "can" else Color("#3a7cf0")
+	ci.draw_circle(c + Vector2(0, 8) * k, 18 * k, col)
+	ci.draw_rect(Rect2(c + Vector2(-6, -20) * k, Vector2(12, 16) * k), col.lightened(0.2))
+	ci.draw_rect(Rect2(c + Vector2(-8, -26) * k, Vector2(16, 7) * k), Color("#8a5a2b"))
+	ci.draw_circle(c + Vector2(-6, 3) * k, 5 * k, Color(1, 1, 1, 0.55))
 
 
 func _skill_btn(i: int) -> void:

@@ -17,6 +17,7 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - `overlay.gd`: ekrandaki barlar, yazılar, joystick, saldırı ve yetenek tuşları
 - `items.gd`: eşya üretme ve nadirlik
 - `classes.gd`: sınıflar, statlar ve yetenek listeleri
+- `shop.gd`: dükkân ekranı
 - `item_slot.gd`: çantadaki tek kutucuk
 - `bag.gd`: çanta ekranı
 - `map_draw.gd`: harita çizimi (mini ve büyük harita)
@@ -57,5 +58,12 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - 4 stat: Güç, Çeviklik, Zeka, Dayanıklılık. Her seviyede 3 puan; çantadaki Statlar bölümünden dağıtılır
 - Eski kayıtlar Savaşçı olarak açılır
 
+## Altın ve dükkân
+- Yaratıklar ölünce altın verir (elit 4 kat, boss çok)
+- Köy meydanında ve ormandaki kampta Tüccar var; yanına gidince "Dükkân" tuşu çıkar
+- Satın al: Can İksiri, Mana İksiri, Işınlanma Parşömeni ve seviye atladıkça yenilenen 6 eşya
+- Sat: çantadaki eşyalar; "Sıradanların hepsini sat" tuşu
+- Sol tarafta iksir ve parşömen tuşları (klavyede Q, E, R)
+
 ## Sıradaki adımlar
-- Altın ve dükkân, evcil hayvan, görevler
+- Evcil hayvan, görevler, ses ve müzik

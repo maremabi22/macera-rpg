@@ -50,6 +50,23 @@ static func roll(lvl: int, elite: bool) -> Dictionary:
 	return make(SLOTS.pick_random(), lvl, r)
 
 
+const RARITY_VALUE := [1.0, 2.5, 6.0, 15.0, 40.0]
+
+## Eşyanın dükkâna satış fiyatı.
+static func sell_price(it: Dictionary) -> int:
+	return int((4.0 + float(it["lvl"]) * 2.0) * RARITY_VALUE[clampi(int(it["rarity"]), 0, 4)])
+
+## Dükkândan alış fiyatı (satışın 4 katı).
+static func buy_price(it: Dictionary) -> int:
+	return sell_price(it) * 4
+
+## Dükkân için eşya: çoğu Sıradan/Sağlam, bazen Nadir, nadiren Destansı.
+static func roll_shop(lvl: int) -> Dictionary:
+	var x := randf() * 100.0
+	var r := 0 if x < 30.0 else (1 if x < 70.0 else (2 if x < 92.0 else 3))
+	return make(SLOTS.pick_random(), lvl, r)
+
+
 ## Boss ödülü: en az Nadir.
 static func roll_boss(lvl: int) -> Dictionary:
 	var x := randf() * 100.0

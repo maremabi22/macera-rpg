@@ -45,6 +45,7 @@ func _draw() -> void:
 		[MapDraw.GATE_COL, "Geçit kapısı"],
 		[Color("#c2563f"), "Ev"],
 		[Color("#ff9a2e"), "Boss"],
+		[Color("#ffd23f"), "Tüccar (dükkân)"],
 	]
 	var y := size.y - 40.0 - items.size() * 30.0
 	for it in items:

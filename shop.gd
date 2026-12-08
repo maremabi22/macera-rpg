@@ -1,0 +1,317 @@
+extends Control
+class_name ShopUI
+## Dükkân ekranı: "Satın al" (iksir, parşömen, eşya) ve "Sat" (çantadaki eşyalar) sekmeleri.
+
+const POTIONS := ["can", "mana", "parsomen"]
+
+var game
+var hero: Hero
+var gold_lbl: Label
+var tab_buy: Button
+var tab_sell: Button
+var buy_box: VBoxContainer
+var sell_box: VBoxContainer
+var buy_list: VBoxContainer
+var sell_grid: GridContainer
+var sell_slots: Array = []
+var msg_lbl: Label
+var sell_btn: Button
+var sell_info: Label
+var sell_common: Button
+var sel := -1
+var cur_tab := "buy"
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.06, 0.72)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(cc)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _sb(Color(0.1, 0.09, 0.07, 0.97), 22))
+	panel.custom_minimum_size = Vector2(900, 600)
+	cc.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+	# başlık: Dükkân, altın, Kapat
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	vb.add_child(head)
+	var t := _lbl("Tüccar Dükkânı", 30, Color("#ffd23f"))
+	head.add_child(t)
+	gold_lbl = _lbl("", 26, Color("#ffd23f"))
+	gold_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gold_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(gold_lbl)
+	var close: Button = game._btn("Kapat", Color("#3a4152"))
+	close.custom_minimum_size = Vector2(130, 52)
+	close.pressed.connect(func(): game.close_shop())
+	head.add_child(close)
+	# sekmeler
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 10)
+	vb.add_child(tabs)
+	tab_buy = game._btn("Satın al")
+	tab_sell = game._btn("Sat")
+	for b in [tab_buy, tab_sell]:
+		b.custom_minimum_size = Vector2(200, 52)
+		tabs.add_child(b)
+	tab_buy.pressed.connect(_show_tab.bind("buy"))
+	tab_sell.pressed.connect(_show_tab.bind("sell"))
+	msg_lbl = _lbl("", 18, Color(1, 1, 1, 0.8))
+	msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tabs.add_child(msg_lbl)
+	# satın al
+	buy_box = VBoxContainer.new()
+	buy_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(buy_box)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	buy_box.add_child(sc)
+	buy_list = VBoxContainer.new()
+	buy_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buy_list.add_theme_constant_override("separation", 8)
+	sc.add_child(buy_list)
+	# sat
+	sell_box = VBoxContainer.new()
+	sell_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sell_box.add_theme_constant_override("separation", 10)
+	vb.add_child(sell_box)
+	var shb := HBoxContainer.new()
+	shb.add_theme_constant_override("separation", 20)
+	sell_box.add_child(shb)
+	sell_grid = GridContainer.new()
+	sell_grid.columns = 5
+	sell_grid.add_theme_constant_override("h_separation", 8)
+	sell_grid.add_theme_constant_override("v_separation", 8)
+	shb.add_child(sell_grid)
+	for i in 30:
+		var b := ItemSlot.new(72.0)
+		b.idx = i
+		b.tapped.connect(_on_sell_tap)
+		sell_grid.add_child(b)
+		sell_slots.append(b)
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 12)
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shb.add_child(side)
+	sell_info = _lbl("", 20, Color.WHITE)
+	sell_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sell_info.custom_minimum_size = Vector2(300, 150)
+	side.add_child(sell_info)
+	sell_btn = game._btn("Sat", Color("#4cc26b"))
+	sell_btn.pressed.connect(_sell_selected)
+	side.add_child(sell_btn)
+	sell_common = game._btn("Sıradanların hepsini sat", Color("#8a5a2b"))
+	sell_common.pressed.connect(_sell_common)
+	side.add_child(sell_common)
+
+
+func open() -> void:
+	hero = game.hero
+	msg_lbl.text = ""
+	sel = -1
+	_show_tab("buy")
+	show()
+
+
+func _show_tab(tb: String) -> void:
+	cur_tab = tb
+	game._paint_btn(tab_buy, game.GOLD if tb == "buy" else Color("#3a4152"))
+	game._paint_btn(tab_sell, game.GOLD if tb == "sell" else Color("#3a4152"))
+	buy_box.visible = tb == "buy"
+	sell_box.visible = tb == "sell"
+	refresh()
+
+
+func refresh() -> void:
+	gold_lbl.text = "Altın: %d" % hero.gold
+	if cur_tab == "buy":
+		_fill_buy()
+	else:
+		_fill_sell()
+	game.update_bag_btn()
+
+
+# ---------------- Satın al ----------------
+func _fill_buy() -> void:
+	for c in buy_list.get_children():
+		c.queue_free()
+	for p in POTIONS:
+		var info: Dictionary = game.potion_info(p)
+		var row := _row()
+		row.add_child(_potion_icon(p))
+		var txt := _lbl("%s   (sende: %d)\n%s" % [info["name"], int(hero.potions.get(p, 0)), info["desc"]], 18, Color.WHITE)
+		txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.get_child(0).add_sibling(txt)
+		_buy_btn(row, int(info["price"]), _buy_potion.bind(p))
+	var sep := _lbl("Eşyalar  ·  seviye atladıkça yenilenir", 18, Color(1, 1, 1, 0.6))
+	sep.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	buy_list.add_child(sep)
+	var stock: Array = game.shop_stock()
+	for i in stock.size():
+		var it: Dictionary = stock[i]
+		var row := _row()
+		var slot := ItemSlot.new(64.0)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.set_item(it)
+		row.add_child(slot)
+		var r := int(it["rarity"])
+		var st := ""
+		for k in Items.STAT_ORDER:
+			if it["stats"].has(k):
+				st += "%s +%d   " % [Items.STAT_NAMES[k], int(it["stats"][k])]
+		var txt := _lbl("%s  ·  %s\n%s" % [it["name"], Items.RARITY_NAMES[r], st], 17, Items.rarity_color(r))
+		txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(txt)
+		_buy_btn(row, Items.buy_price(it), _buy_item.bind(i))
+
+
+func _row() -> HBoxContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _sb(Color(1, 1, 1, 0.05), 8))
+	buy_list.add_child(pc)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	pc.add_child(row)
+	return row
+
+
+func _buy_btn(row: HBoxContainer, price: int, cb: Callable) -> void:
+	var b: Button = game._btn("%d altın" % price, Color("#4cc26b") if hero.gold >= price else Color("#555a66"))
+	b.custom_minimum_size = Vector2(150, 56)
+	b.pressed.connect(cb)
+	row.add_child(b)
+
+
+func _potion_icon(p: String) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(64, 64)
+	c.draw.connect(func(): game.overlay.draw_potion(c, p, Vector2(32, 34), 1.0))
+	return c
+
+
+func _buy_potion(p: String) -> void:
+	var price := int(game.potion_info(p)["price"])
+	if hero.gold < price:
+		_msg("Altının yetmiyor!", Color("#ff6b6b"))
+		return
+	hero.gold -= price
+	hero.potions[p] = int(hero.potions.get(p, 0)) + 1
+	_msg("%s alındı" % game.potion_info(p)["name"], Color("#7dff9a"))
+	game._save()
+	refresh()
+
+
+func _buy_item(i: int) -> void:
+	var stock: Array = game.shop_stock()
+	if i >= stock.size():
+		return
+	var it: Dictionary = stock[i]
+	var price := Items.buy_price(it)
+	if hero.gold < price:
+		_msg("Altının yetmiyor!", Color("#ff6b6b"))
+		return
+	if hero.bag.size() >= Hero.BAG_SIZE:
+		_msg("Çanta dolu! Önce bir şey sat.", Color("#ff6b6b"))
+		return
+	hero.gold -= price
+	hero.bag.append(it)
+	stock.remove_at(i)
+	_msg("%s çantana kondu" % it["name"], Items.rarity_color(int(it["rarity"])))
+	game._save()
+	refresh()
+
+
+# ---------------- Sat ----------------
+func _fill_sell() -> void:
+	for i in sell_slots.size():
+		sell_slots[i].visible = i < Hero.BAG_SIZE
+		sell_slots[i].set_item(hero.bag[i] if i < hero.bag.size() else null)
+	if sel >= hero.bag.size():
+		sel = -1
+	if sel < 0:
+		sell_info.text = "Satmak istediğin eşyaya dokun.\n\nGiydiğin eşyalar satılmaz; önce çantadan çıkar."
+		sell_btn.disabled = true
+		sell_btn.text = "Sat"
+	else:
+		var it: Dictionary = hero.bag[sel]
+		var r := int(it["rarity"])
+		sell_info.text = "%s\n%s  ·  Sv. %d\n\nSatış fiyatı: %d altın" % [it["name"], Items.RARITY_NAMES[r], int(it["lvl"]), Items.sell_price(it)]
+		sell_info.add_theme_color_override("font_color", Items.rarity_color(r))
+		sell_btn.disabled = false
+		sell_btn.text = "Sat  (+%d altın)" % Items.sell_price(it)
+	if sel < 0:
+		sell_info.add_theme_color_override("font_color", Color.WHITE)
+	var n := 0
+	var tot := 0
+	for it in hero.bag:
+		if int(it["rarity"]) == 0:
+			n += 1
+			tot += Items.sell_price(it)
+	sell_common.disabled = n == 0
+	sell_common.text = "Sıradanların hepsini sat (%d → %d altın)" % [n, tot] if n > 0 else "Çantada Sıradan eşya yok"
+
+
+func _on_sell_tap(slot: ItemSlot) -> void:
+	if slot.idx >= hero.bag.size():
+		return
+	sel = slot.idx
+	refresh()
+
+
+func _sell_selected() -> void:
+	if sel < 0 or sel >= hero.bag.size():
+		return
+	var it: Dictionary = hero.bag[sel]
+	var g := Items.sell_price(it)
+	hero.gold += g
+	hero.bag.remove_at(sel)
+	sel = -1
+	_msg("+%d altın" % g, Color("#ffd23f"))
+	game._save()
+	refresh()
+
+
+func _sell_common() -> void:
+	var g := 0
+	for i in range(hero.bag.size() - 1, -1, -1):
+		if int(hero.bag[i]["rarity"]) == 0:
+			g += Items.sell_price(hero.bag[i])
+			hero.bag.remove_at(i)
+	hero.gold += g
+	sel = -1
+	_msg("+%d altın" % g, Color("#ffd23f"))
+	game._save()
+	refresh()
+
+
+func _msg(t: String, col: Color) -> void:
+	msg_lbl.text = t
+	msg_lbl.add_theme_color_override("font_color", col)
+
+
+func _sb(col: Color, margin: float) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(16)
+	sb.set_content_margin_all(margin)
+	return sb
+
+
+func _lbl(t: String, fs: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
