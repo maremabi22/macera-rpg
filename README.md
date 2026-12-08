@@ -183,3 +183,4 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - 12 skill simgesi yeniden çizildi.
 - Skill efektleri: parlayan kıvılcımlar, şok dalgaları, ışık sütunları, buz dikenleri, yer çatlakları, duman (fx.gd).
 - Skill'ler canavara değince vuruş efekti; meteor çarpınca nova.
+- Canavar EXP'si %35 azaltıldı (seviye atlamak daha yavaş).

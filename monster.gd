@@ -134,6 +134,8 @@ func setup(k: String, lv: int, el: bool) -> void:
 		max_hp *= 3.0
 		atk *= 1.5
 		xp_val *= 4
+	# denge: canavar EXP'si %35 azaltıldı (seviye atlamak daha yavaş)
+	xp_val = maxi(1, int(round(xp_val * 0.65)))
 	radius *= size_k
 	hp = max_hp
 	display_name = ("Elit " if el else "") + str(NAMES[k])
