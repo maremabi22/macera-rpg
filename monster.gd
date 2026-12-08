@@ -232,7 +232,7 @@ func tick(dt: float, hero: Hero, game) -> void:
 			model.position.y = 0.0
 			game.shake = 0.4
 		return
-	if is_boss and state == "chase" and hero.alive:
+	if is_boss and state == "chase" and hero.targetable():
 		special_cd -= dt
 		if special_cd <= 0.0:
 			special_cd = randf_range(5.0, 7.0)
@@ -258,6 +258,11 @@ func tick(dt: float, hero: Hero, game) -> void:
 	if state == "chase":
 		if not hero.alive or position.distance_to(home) > (28.0 if is_boss else 20.0):
 			state = "return"
+		elif hero.stealth_t > 0.0:
+			# görünmez kahramanı kaybetti: olduğu yerde dolaşır
+			state = "idle"
+			target = position
+			wait = randf_range(1.0, 2.0)
 		elif dh > radius + 1.1:
 			moving = _move_to(hero.position, speed * 1.25, dt, game)
 		else:
@@ -272,7 +277,7 @@ func tick(dt: float, hero: Hero, game) -> void:
 		if position.distance_to(home) < 1.0:
 			state = "idle"
 	else:
-		if aggressive and hero.alive and dh < (13.0 if is_boss else 6.5):
+		if aggressive and hero.targetable() and dh < (13.0 if is_boss else 6.5):
 			state = "chase"
 		wait -= dt
 		if wait <= 0.0:

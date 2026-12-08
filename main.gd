@@ -9,6 +9,7 @@ const GOLD := Color("#ffd23f")
 var hero: Hero
 var preview := {}
 var sel_gender := "erkek"
+var sel_class := "savasci"
 var monsters: Array[Monster] = []
 var grid := {}
 var cam: Camera3D
@@ -23,13 +24,10 @@ var bag_btn: Button
 var ui_open := false
 var full_msg_t := 0.0
 
-# yetenekler (kız ve erkek için aynı)
-const SKILLS := [
-	{"name": "Dönen Kılıç", "lvl": 3, "mana": 20.0, "cd": 5.0},
-	{"name": "Atılma", "lvl": 6, "mana": 15.0, "cd": 6.0},
-	{"name": "Yer Sarsıntısı", "lvl": 10, "mana": 35.0, "cd": 12.0},
-]
+# yetenekler: her sınıfın kendi 3 yeteneği var (classes.gd)
 var skill_cd := [0.0, 0.0, 0.0]
+var projectiles: Array = []  # uçan büyüler ve bıçaklar
+var strikes: Array = []      # gökten düşen meteorlar
 var dash_t := 0.0
 var dash_dir := Vector3.FORWARD
 var dash_hit: Array = []
@@ -52,6 +50,8 @@ var menu: Control
 var name_edit: LineEdit
 var btn_m: Button
 var btn_f: Button
+var class_btns := {}
+var class_desc: Label
 var btn_cont: Button
 var death_ui: Control
 var confirm_ui: Control
@@ -78,18 +78,14 @@ func _ready() -> void:
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(overlay)
 	_load()
-	for g in ["erkek", "kiz"]:
-		var h := Hero.new()
-		h.setup(g, "")
-		add_child(h)
-		h.position = Vector3(-1.2 if g == "erkek" else 1.2, 0, 2)
-		preview[g] = h
+	sel_class = str(saved.get("cls", "savasci"))
+	_make_previews()
 	_build_menu(ui)
 	_build_death(ui)
 	bag_btn = _btn("Çanta", Color("#8a5a2b"))
 	bag_btn.anchor_left = 1.0
 	bag_btn.anchor_right = 1.0
-	bag_btn.offset_left = -220
+	bag_btn.offset_left = -250
 	bag_btn.offset_right = -36
 	bag_btn.offset_top = 18
 	bag_btn.offset_bottom = 82
@@ -111,7 +107,25 @@ func _ready() -> void:
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(fade_rect)
+	_select_class(sel_class)
 	_select_gender(str(saved.get("gender", "erkek")))
+
+
+## Menüdeki iki karakteri (erkek ve kız) seçili sınıfa göre oluşturur.
+func _make_previews() -> void:
+	for k in preview:
+		preview[k].queue_free()
+	preview.clear()
+	for g in ["erkek", "kiz"]:
+		var h := Hero.new()
+		h.setup(g, "", sel_class)
+		add_child(h)
+		h.position = Vector3(-1.2 if g == "erkek" else 1.2, 0, 2)
+		preview[g] = h
+
+
+func skills() -> Array:
+	return hero.cdata()["skills"] if hero != null else Classes.DATA["savasci"]["skills"]
 
 
 # ---------------- Bölgeler (haritalar) ----------------
@@ -200,9 +214,9 @@ func _load_zone(z: String) -> void:
 	gates.clear()
 	map_houses.clear()
 	walk.clear()
-	for t in telegraphs:
-		t["node"].queue_free()
-	telegraphs.clear()
+	telegraphs.clear()    # düğümleri world ile birlikte silindi
+	projectiles.clear()
+	strikes.clear()
 	boss = null
 	zone = z
 	world = Node3D.new()
@@ -1026,6 +1040,8 @@ func _process(dt: float) -> void:
 	_update_loot(dt)
 	_update_gates(dt)
 	_update_telegraphs(dt)
+	_update_projectiles(dt)
+	_update_strikes(dt)
 	for m in monsters:
 		m.tick(dt, hero, self)
 	cam.position = cam.position.lerp(hero.position + CAM_OFF, minf(1.0, dt * 6.0))
@@ -1098,33 +1114,65 @@ func try_attack() -> void:
 		if d < bd:
 			bd = d
 			best = m
+	var cd := hero.cdata()
+	if cd["ranged"]:
+		best = nearest_monster(float(cd["reach"]))
 	if best != null:
 		var dv := best.position - hero.position
 		hero.facing = atan2(dv.x, dv.z)
-	hero.attack_t = Hero.SWING
-	atk_cd = 0.55
-	pending_hit = 0.16
+	hero.attack_t = hero.swing_time
+	atk_cd = float(cd["atk_cd"])
+	pending_hit = hero.swing_time * 0.45
+	atk_target = best
+
+
+var atk_target: Monster
+
+
+func nearest_monster(rng: float) -> Monster:
+	var best: Monster = null
+	var bd := rng
+	for m in monsters:
+		if not m.is_alive():
+			continue
+		var d := Vector2(m.position.x - hero.position.x, m.position.z - hero.position.z).length()
+		if d < bd:
+			bd = d
+			best = m
+	return best
 
 
 func _do_hit() -> void:
+	var cd := hero.cdata()
 	var fwd := Vector3(sin(hero.facing), 0, cos(hero.facing))
+	if cd["ranged"]:
+		# büyücü ve destek: uzaktan ışık topu
+		var t: Monster = atk_target if is_instance_valid(atk_target) and atk_target.is_alive() else null
+		_shoot(hero.position + fwd * 0.6 + Vector3(0, 1.3, 0), fwd, t, 18.0, float(cd["reach"]) + 2.0, float(cd["hit_mult"]), cd["bolt"], 0.0, float(cd.get("hit_heal", 0.0)), 0.2)
+		return
+	var reach: float = cd["reach"]
 	for m in monsters:
 		if not m.is_alive():
 			continue
 		var dv := m.position - hero.position
 		dv.y = 0.0
 		var d := dv.length()
-		if d > 2.2 + m.radius:
+		if d > reach + m.radius:
 			continue
 		if d > 0.6 and fwd.dot(dv / d) < 0.25:
 			continue
-		_hit_monster(m, 1.0)
+		_hit_monster(m, float(cd["hit_mult"]))
 
 
 ## Bir yaratığa kahramanın gücüyle vurur. mult: hasar çarpanı.
-func _hit_monster(m: Monster, mult: float) -> void:
+func _hit_monster(m: Monster, mult: float, force_crit := false) -> void:
+	var crit := force_crit or randf() < hero.crit_chance()
+	if hero.stealth_t > 0.0:
+		# gölgeden saldırı: 3 kat hasar, kesin kritik
+		mult *= 3.0
+		crit = true
+		hero.stealth_t = 0.0
 	var dmg := hero.atk() * mult * randf_range(0.85, 1.15)
-	var crit := randf() < hero.crit_chance()
 	if crit:
 		dmg *= 1.8
 	overlay.pop_text(m.position + Vector3(0, m.top_h(), 0), str(int(dmg)) + ("!" if crit else ""), GOLD if crit else Color.WHITE, crit)
@@ -1141,7 +1189,7 @@ func skill_center(i: int) -> Vector2:
 func use_skill(i: int) -> void:
 	if dead or ui_open or not playing:
 		return
-	var sk: Dictionary = SKILLS[i]
+	var sk: Dictionary = skills()[i]
 	if hero.level < int(sk["lvl"]):
 		overlay.notify("%s, Sv. %d'de açılır" % [sk["name"], sk["lvl"]], Color(1, 1, 1, 0.8))
 		return
@@ -1150,14 +1198,21 @@ func use_skill(i: int) -> void:
 	if hero.mana < float(sk["mana"]):
 		overlay.notify("Mana yetersiz!", Color("#5b8cff"))
 		return
+	var sid := str(sk["id"])
+	var tgt: Monster = null
+	if sid == "shadow":
+		tgt = nearest_monster(9.0)
+		if tgt == null:
+			overlay.notify("Yakında hedef yok", Color(1, 1, 1, 0.8))
+			return
 	hero.mana -= float(sk["mana"])
 	skill_cd[i] = float(sk["cd"])
-	match i:
-		0:
+	match sid:
+		"spin":
 			hero.spin_t = Hero.SPIN_TIME
 			_ring(hero.position, 3.4, Color("#9fe0ff"), 0.4)
 			_area_damage(hero.position, 3.4, 1.4, 0.0)
-		1:
+		"dash":
 			var mv := joy_vec
 			if mv.length() > 0.2:
 				dash_dir = Vector3(mv.x, 0, mv.y).normalized()
@@ -1167,9 +1222,183 @@ func use_skill(i: int) -> void:
 			dash_t = 0.25
 			hero.dash_t = 0.25
 			dash_hit.clear()
-		2:
+		"slam":
 			slam_t = Hero.SLAM_TIME
 			hero.slam_t = Hero.SLAM_TIME
+		_:
+			_class_skill(sid, tgt)
+
+
+## Hedefe dön; hedef yoksa baktığın yöne.
+func _aim(t: Monster) -> Vector3:
+	if t != null:
+		var dv := t.position - hero.position
+		dv.y = 0.0
+		hero.facing = atan2(dv.x, dv.z)
+	return Vector3(sin(hero.facing), 0, cos(hero.facing))
+
+
+## Büyücü, Suikastçı ve Destek yetenekleri.
+func _class_skill(sid: String, tgt: Monster) -> void:
+	var hp := hero.position
+	match sid:
+		"fire":  # Ateş Topu: hedefe uçar, patlar
+			var t := nearest_monster(12.0)
+			var f := _aim(t)
+			hero.cast_t = Hero.CAST_TIME
+			_shoot(hp + f * 0.6 + Vector3(0, 1.3, 0), f, t, 15.0, 14.0, 2.2, Color("#ff7a2a"), 2.6, 0.0, 0.42)
+		"ice":  # Buz Halkası: etrafındakileri dondurur
+			hero.cast_t = Hero.CAST_TIME
+			_ring(hp, 4.8, Color("#9fe8ff"), 0.45)
+			_burst(hp + Vector3(0, 0.4, 0), Color("#d8f6ff"), 40)
+			_area_damage(hp, 4.8, 1.0, 2.5)
+		"meteor":  # Meteor Yağmuru: hedef bölgeye 5 meteor
+			var t := nearest_monster(12.0)
+			var f := _aim(t)
+			var c := t.position if t != null else hp + f * 6.0
+			hero.cast_t = Hero.CAST_TIME
+			for k in 5:
+				var off := Vector3.ZERO if k == 0 else Vector3(randf_range(-2.6, 2.6), 0, randf_range(-2.6, 2.6))
+				_meteor(c + off, 0.6 + k * 0.25)
+		"shadow":  # Gölge Adımı: hedefin arkasına ışınlan ve vur
+			_burst(hp + Vector3(0, 1, 0), Color("#6b3fa0"), 20)
+			var away := tgt.position - hp
+			away.y = 0.0
+			away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
+			hero.position = resolve(tgt.position + away * (tgt.radius + 0.9), 0.45)
+			_aim(tgt)
+			cam.position = cam.position.lerp(hero.position + CAM_OFF, 0.5)
+			_burst(hero.position + Vector3(0, 1, 0), Color("#6b3fa0"), 20)
+			hero.attack_t = hero.swing_time
+			_hit_monster(tgt, 2.2, true)
+		"knives":  # Bıçak Yelpazesi: 5 bıçak
+			var f := _aim(nearest_monster(8.0))
+			hero.attack_t = hero.swing_time
+			for k in 5:
+				var d := f.rotated(Vector3.UP, (k - 2) * 0.24)
+				_shoot(hp + d * 0.5 + Vector3(0, 1.1, 0), d, null, 22.0, 10.0, 1.0, Color("#d8e0ea"), 0.0, 0.0, 0.14)
+		"stealth":  # Gölge Pelerini: 5 sn görünmez, sonraki vuruş 3 kat
+			hero.stealth_t = 5.0
+			_burst(hp + Vector3(0, 1, 0), Color("#3b2a55"), 30)
+			overlay.notify("Görünmezsin! Sonraki vuruşun 3 kat", Color("#b9a6ff"))
+		"heal":  # Şifa Işığı
+			hero.cast_t = Hero.CAST_TIME
+			_heal(hero.max_hp() * 0.35)
+			_ring(hp, 2.5, Color("#7dff9a"), 0.5)
+			_burst(hp + Vector3(0, 1, 0), Color("#a8ffb8"), 30)
+		"shield":  # Kutsal Kalkan: 6 sn az hasar
+			hero.cast_t = Hero.CAST_TIME
+			hero.shield_t = 6.0
+			_burst(hp + Vector3(0, 1, 0), Color("#ffe28a"), 24)
+			overlay.notify("Kalkan: 6 sn boyunca %60 az hasar", Color("#ffe28a"))
+		"holy":  # Kutsal Patlama: hasar + sersemletme + şifa
+			hero.cast_t = Hero.CAST_TIME
+			_ring(hp, 5.2, Color("#ffe28a"), 0.5)
+			_burst(hp + Vector3(0, 0.6, 0), Color("#fff1b0"), 44)
+			shake = 0.25
+			_area_damage(hp, 5.2, 1.6, 1.0)
+			_heal(hero.max_hp() * 0.15)
+
+
+func _heal(v: float) -> void:
+	var before := hero.hp
+	hero.hp = minf(hero.max_hp(), hero.hp + v)
+	var got := int(hero.hp - before)
+	if got > 0:
+		overlay.pop_text(hero.position + Vector3(0, 2.2, 0), "+%d" % got, Color("#6dff8a"), false)
+
+
+# ---------------- Uçan büyüler ----------------
+## aoe > 0 ise çarpınca o yarıçapta patlar. heal: vuruşta canın yüzde kaçı iyileşir. target: takip edilen yaratık.
+func _shoot(from: Vector3, dir: Vector3, target: Monster, spd: float, rng: float, mult: float, col: Color, aoe := 0.0, heal := 0.0, sz := 0.2) -> void:
+	var sm := SphereMesh.new()
+	sm.radius = sz
+	sm.height = sz * 2.0
+	sm.radial_segments = 10
+	sm.rings = 5
+	var mi := MeshInstance3D.new()
+	mi.mesh = sm
+	mi.material_override = _glow_mat(col)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = from
+	world.add_child(mi)
+	var lt := OmniLight3D.new()
+	lt.light_color = col
+	lt.light_energy = 0.8
+	lt.omni_range = 3.0
+	mi.add_child(lt)
+	projectiles.append({"node": mi, "dir": dir.normalized(), "t": target, "spd": spd, "left": rng, "mult": mult, "col": col, "aoe": aoe, "heal": heal})
+
+
+func _update_projectiles(dt: float) -> void:
+	for i in range(projectiles.size() - 1, -1, -1):
+		var p: Dictionary = projectiles[i]
+		var nd: Node3D = p["node"]
+		var t = p["t"]
+		if t != null and is_instance_valid(t) and t.is_alive():
+			var to: Vector3 = t.position + Vector3(0, 0.6 * t.size_k, 0) - nd.position
+			if to.length() > 0.01:
+				p["dir"] = to.normalized()
+		var step: float = float(p["spd"]) * dt
+		nd.position += p["dir"] * step
+		p["left"] = float(p["left"]) - step
+		var hit: Monster = null
+		for m in monsters:
+			if not m.is_alive():
+				continue
+			if Vector2(m.position.x - nd.position.x, m.position.z - nd.position.z).length() < m.radius + 0.35:
+				hit = m
+				break
+		if hit == null and float(p["left"]) > 0.0:
+			continue
+		if float(p["aoe"]) > 0.0:
+			var c := Vector3(nd.position.x, 0, nd.position.z)
+			_ring(c, p["aoe"], p["col"], 0.35)
+			_burst(nd.position, p["col"], 24)
+			_area_damage(c, p["aoe"], p["mult"], 0.0)
+		elif hit != null:
+			_burst(nd.position, p["col"], 8)
+			_hit_monster(hit, p["mult"])
+			if float(p["heal"]) > 0.0:
+				_heal(hero.max_hp() * float(p["heal"]))
+		nd.queue_free()
+		projectiles.remove_at(i)
+
+
+## Gökten düşen meteor: delay saniye sonra yere çarpar.
+func _meteor(pos: Vector3, delay: float) -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 0.45
+	sm.height = 0.9
+	var mi := MeshInstance3D.new()
+	mi.mesh = sm
+	mi.material_override = _glow_mat(Color("#ff8a3a"))
+	mi.position = pos + Vector3(2.0, 14.0, 0)
+	world.add_child(mi)
+	var mark := MeshInstance3D.new()
+	mark.mesh = _disc(2.4)
+	mark.material_override = _glow_mat(Color(1.0, 0.5, 0.15, 0.25))
+	mark.position = Vector3(pos.x, 0.06, pos.z)
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(mark)
+	strikes.append({"node": mi, "mark": mark, "pos": Vector3(pos.x, 0, pos.z), "t": delay, "max": delay})
+
+
+func _update_strikes(dt: float) -> void:
+	for i in range(strikes.size() - 1, -1, -1):
+		var s: Dictionary = strikes[i]
+		s["t"] = float(s["t"]) - dt
+		var k := 1.0 - maxf(0.0, float(s["t"])) / float(s["max"])
+		var nd: Node3D = s["node"]
+		nd.position = (s["pos"] as Vector3) + Vector3(2.0, 14.0, 0).lerp(Vector3(0, 0.3, 0), k)
+		if float(s["t"]) <= 0.0:
+			_ring(s["pos"], 2.4, Color("#ff9a3a"), 0.35)
+			_burst((s["pos"] as Vector3) + Vector3(0, 0.3, 0), Color("#ffb060"), 22)
+			shake = maxf(shake, 0.15)
+			_area_damage(s["pos"], 2.4, 1.3, 0.5)
+			nd.queue_free()
+			s["mark"].queue_free()
+			strikes.remove_at(i)
 
 
 func _area_damage(center: Vector3, r: float, mult: float, stun: float) -> void:
@@ -1252,9 +1481,11 @@ func _monster_killed(m: Monster) -> void:
 		hero.hp = hero.max_hp()
 		hero.mana = hero.max_mana()
 		overlay.level_up(hero.level)
-		for sk in SKILLS:
+		overlay.notify("+%d stat puanı! Çantadan dağıtabilirsin" % Classes.POINTS_PER_LEVEL, Color("#7cc4ff"))
+		for sk in skills():
 			if int(sk["lvl"]) == hero.level:
 				overlay.notify("Yeni yetenek açıldı: %s" % sk["name"], GOLD)
+		update_bag_btn()
 		_burst(hero.position + Vector3(0, 1, 0), GOLD, 50)
 		_save()
 
@@ -1357,6 +1588,10 @@ func map_extent() -> float:
 func update_bag_btn() -> void:
 	if hero != null:
 		bag_btn.text = "Çanta %d/%d" % [hero.bag.size(), Hero.BAG_SIZE]
+		var fp := hero.free_points()
+		if fp > 0:
+			bag_btn.text += "  ★%d" % fp
+		_paint_btn(bag_btn, Color("#b07a1f") if fp > 0 else Color("#8a5a2b"))
 
 
 func open_bag() -> void:
@@ -1416,6 +1651,8 @@ func monster_hits(m: Monster) -> void:
 func damage_hero(dmg: float) -> void:
 	if dead or dash_t > 0.0:
 		return
+	if hero.shield_t > 0.0:
+		dmg *= 0.4
 	hero.hp -= dmg
 	hero.regen_wait = 4.0
 	hero.hurt_t = 0.15
@@ -1558,21 +1795,39 @@ func _build_menu(ui: CanvasLayer) -> void:
 	panel.anchor_right = 1.0
 	panel.anchor_top = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left = -470
-	panel.offset_right = -40
-	panel.offset_top = -190
-	panel.offset_bottom = 190
+	panel.offset_left = -490
+	panel.offset_right = -36
+	panel.offset_top = -340
+	panel.offset_bottom = 340
+	sb.set_content_margin_all(20)
 	menu.add_child(panel)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 10)
 	panel.add_child(vb)
-	vb.add_child(_lbl("Karakterini seç", 38, GOLD))
+	vb.add_child(_lbl("Karakterini seç", 34, GOLD))
+	# sınıf seçimi
+	var cg := GridContainer.new()
+	cg.columns = 2
+	cg.add_theme_constant_override("h_separation", 10)
+	cg.add_theme_constant_override("v_separation", 10)
+	vb.add_child(cg)
+	for c in Classes.LIST:
+		var b := _btn(Classes.DATA[c]["name"])
+		b.custom_minimum_size = Vector2(0, 54)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_select_class.bind(c))
+		cg.add_child(b)
+		class_btns[c] = b
+	class_desc = _lbl("", 17, Color(1, 1, 1, 0.85))
+	class_desc.custom_minimum_size = Vector2(0, 48)
+	vb.add_child(class_desc)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	vb.add_child(hb)
 	btn_m = _btn("Erkek")
 	btn_f = _btn("Kız")
 	for b in [btn_m, btn_f]:
+		b.custom_minimum_size = Vector2(0, 54)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(b)
 	btn_m.pressed.connect(_select_gender.bind("erkek"))
@@ -1581,7 +1836,7 @@ func _build_menu(ui: CanvasLayer) -> void:
 	name_edit.placeholder_text = "Kahramanının adı"
 	name_edit.max_length = 14
 	name_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_edit.custom_minimum_size = Vector2(0, 58)
+	name_edit.custom_minimum_size = Vector2(0, 54)
 	name_edit.add_theme_font_size_override("font_size", 24)
 	name_edit.add_theme_stylebox_override("normal", _style(Color("#1c2333")))
 	name_edit.add_theme_stylebox_override("focus", _style(Color("#263049")))
@@ -1593,10 +1848,9 @@ func _build_menu(ui: CanvasLayer) -> void:
 	btn_cont.pressed.connect(_continue)
 	vb.add_child(btn_cont)
 	if str(saved.get("name", "")) != "":
-		btn_cont.text = "Devam et: %s (Sv. %d)" % [saved["name"], int(saved["level"])]
+		btn_cont.text = "Devam et: %s (%s, Sv. %d)" % [saved["name"], Classes.get_data(str(saved["cls"]))["name"], int(saved["level"])]
 	else:
 		btn_cont.hide()
-	vb.add_child(_lbl("Sol taraf: yürü  ·  Sağdaki tuş: saldır", 16, Color(1, 1, 1, 0.7)))
 
 
 func _build_death(ui: CanvasLayer) -> void:
@@ -1663,6 +1917,20 @@ func _build_confirm(ui: CanvasLayer) -> void:
 	confirm_ui.hide()
 
 
+func _select_class(c: String) -> void:
+	if not Classes.DATA.has(c):
+		c = "savasci"
+	var changed := c != sel_class or preview.is_empty()
+	sel_class = c
+	for k in class_btns:
+		_paint_btn(class_btns[k], Classes.DATA[k]["col"] if k == c else Color("#3a4152"))
+	var d: Dictionary = Classes.DATA[c]
+	class_desc.text = str(d["desc"])
+	if changed:
+		_make_previews()
+		_select_gender(sel_gender)
+
+
 func _select_gender(g: String) -> void:
 	sel_gender = g
 	_paint_btn(btn_m, GOLD if g == "erkek" else Color("#3a4152"))
@@ -1675,15 +1943,19 @@ func _start_new() -> void:
 	var nm := name_edit.text.strip_edges()
 	if nm == "":
 		nm = "Kahraman"
-	_begin(sel_gender, nm, 1, 0, [], {"silah": Items.make("silah", 1, 0)}, "cayir")
+	Items.weapon_cls = sel_class
+	_begin(sel_gender, nm, 1, 0, [], {"silah": Items.make("silah", 1, 0)}, "cayir", {})
 
 
 func _continue() -> void:
+	# kayıttaki sınıfla menüdeki karakterleri yeniden kur
+	sel_class = str(saved.get("cls", "savasci"))
+	_make_previews()
 	_begin(str(saved.get("gender", "erkek")), str(saved["name"]), int(saved["level"]), int(saved["xp"]),
-		saved.get("bag", []), saved.get("gear", {}), str(saved.get("zone", "cayir")))
+		saved.get("bag", []), saved.get("gear", {}), str(saved.get("zone", "cayir")), saved.get("points", {}))
 
 
-func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary, z: String) -> void:
+func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary, z: String, pts: Dictionary) -> void:
 	if not ZONES.has(z):
 		z = "cayir"
 	if ZONES[z].get("dungeon", false):
@@ -1698,6 +1970,10 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	hero.hero_name = nm
 	hero.level = lv
 	hero.xp = x
+	hero.points = pts.duplicate()
+	Items.weapon_cls = hero.cls
+	for i in 3:
+		skill_cd[i] = 0.0
 	hero.bag = bag
 	hero.gear = gear
 	hero.apply_gear()
@@ -1730,6 +2006,8 @@ func _load() -> void:
 			"bag": cf.get_value("k", "bag", []),
 			"gear": cf.get_value("k", "gear", {}),
 			"zone": cf.get_value("k", "zone", "cayir"),
+			"cls": cf.get_value("k", "cls", "savasci"),  # eski kayıtlar Savaşçı olur
+			"points": cf.get_value("k", "points", {}),
 		}
 
 
@@ -1744,6 +2022,8 @@ func _save() -> void:
 	cf.set_value("k", "bag", hero.bag)
 	cf.set_value("k", "gear", hero.gear)
 	cf.set_value("k", "zone", zone)
+	cf.set_value("k", "cls", hero.cls)
+	cf.set_value("k", "points", hero.points)
 	cf.save(SAVE_PATH)
 
 

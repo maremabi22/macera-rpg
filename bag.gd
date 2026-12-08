@@ -9,6 +9,9 @@ var vp: SubViewport
 var equip_slots := {}
 var bag_slots: Array = []
 var stats_lbl: RichTextLabel
+var free_lbl: Label
+var attr_lbls := {}
+var attr_btns := {}
 var bag_title: Label
 var name_lbl: Label
 var detail: Control
@@ -82,20 +85,40 @@ func _ready() -> void:
 		eg.add_child(b)
 		equip_slots[s] = b
 
-	# orta: güç bilgileri
+	# orta: statlar (puan dağıtma) ve güç bilgileri
 	var mid := VBoxContainer.new()
-	mid.custom_minimum_size = Vector2(210, 0)
-	mid.add_theme_constant_override("separation", 10)
+	mid.custom_minimum_size = Vector2(250, 0)
+	mid.add_theme_constant_override("separation", 6)
 	hb.add_child(mid)
-	mid.add_child(_lbl("Güç", 26, Color.WHITE))
+	mid.add_child(_lbl("Statlar", 26, Color.WHITE))
+	free_lbl = _lbl("", 18, Color("#ffd23f"))
+	mid.add_child(free_lbl)
+	for a in Classes.ATTRS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		mid.add_child(row)
+		var l := _lbl("", 19, Color.WHITE)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.tooltip_text = Classes.ATTR_INFO[a]
+		row.add_child(l)
+		attr_lbls[a] = l
+		var b: Button = game._btn("+", Color("#4cc26b"))
+		b.custom_minimum_size = Vector2(50, 46)
+		b.pressed.connect(_add_point.bind(a))
+		row.add_child(b)
+		attr_btns[a] = b
+	var sep := HSeparator.new()
+	sep.add_theme_constant_override("separation", 10)
+	mid.add_child(sep)
 	stats_lbl = RichTextLabel.new()
 	stats_lbl.bbcode_enabled = true
 	stats_lbl.fit_content = true
 	stats_lbl.scroll_active = false
-	stats_lbl.custom_minimum_size = Vector2(210, 0)
-	stats_lbl.add_theme_font_size_override("normal_font_size", 20)
-	stats_lbl.add_theme_font_size_override("bold_font_size", 20)
-	stats_lbl.add_theme_constant_override("line_separation", 8)
+	stats_lbl.custom_minimum_size = Vector2(250, 0)
+	stats_lbl.add_theme_font_size_override("normal_font_size", 17)
+	stats_lbl.add_theme_font_size_override("bold_font_size", 17)
+	stats_lbl.add_theme_constant_override("line_separation", 3)
 	mid.add_child(stats_lbl)
 
 	# sağ: çanta
@@ -175,11 +198,11 @@ func _build_detail() -> void:
 
 func open() -> void:
 	hero = game.hero
-	if preview == null or preview.gender != hero.gender:
+	if preview == null or preview.gender != hero.gender or preview.cls != hero.cls:
 		if preview != null:
 			preview.queue_free()
 		preview = Hero.new()
-		preview.setup(hero.gender, "")
+		preview.setup(hero.gender, "", hero.cls)
 		vp.add_child(preview)
 	detail.hide()
 	refresh()
@@ -187,18 +210,33 @@ func open() -> void:
 
 
 func refresh() -> void:
-	name_lbl.text = "%s  ·  Sv. %d" % [hero.hero_name, hero.level]
+	name_lbl.text = "%s  ·  %s  ·  Sv. %d" % [hero.hero_name, hero.cdata()["name"], hero.level]
+	var fp := hero.free_points()
+	free_lbl.text = "Dağıtılacak puan: %d" % fp if fp > 0 else "Her seviyede +%d puan" % Classes.POINTS_PER_LEVEL
+	free_lbl.add_theme_color_override("font_color", Color("#ffd23f") if fp > 0 else Color(1, 1, 1, 0.55))
+	var main_a: String = hero.cdata()["main"]
+	for a in Classes.ATTRS:
+		attr_lbls[a].text = "%s%s  %d" % [Classes.ATTR_NAMES[a], " ★" if a == main_a else "", hero.attr(a)]
+		attr_btns[a].visible = fp > 0
 	for s in equip_slots:
 		equip_slots[s].set_item(hero.gear.get(s))
 	for i in bag_slots.size():
 		bag_slots[i].set_item(hero.bag[i] if i < hero.bag.size() else null)
 	bag_title.text = "Çanta  %d / %d" % [hero.bag.size(), Hero.BAG_SIZE]
-	stats_lbl.text = "Can: [b]%d[/b]\nSaldırı: [b]%d[/b]\nSavunma: [b]%d[/b]\nKritik: [b]%%%d[/b]\nHız: [b]%%%d[/b]" % [
-		int(hero.max_hp()), int(hero.atk()), int(hero.defense()),
-		roundi(hero.crit_chance() * 100.0), roundi(hero.gear_sum("spd"))]
+	stats_lbl.text = "Can: [b]%d[/b]   Mana: [b]%d[/b]\nSaldırı: [b]%d[/b]   Savunma: [b]%d[/b]\nKritik: [b]%%%d[/b]   Hız: [b]%%%d[/b]\n[color=#9aa3ad]★ ana stat: saldırını artırır[/color]" % [
+		int(hero.max_hp()), int(hero.max_mana()), int(hero.atk()), int(hero.defense()),
+		roundi(hero.crit_chance() * 100.0), roundi(hero.move_speed() / 5.5 * 100.0 - 100.0)]
 	preview.gear = hero.gear
 	preview.apply_gear()
 	game.update_bag_btn()
+
+
+func _add_point(a: String) -> void:
+	var hp_frac := hero.hp / hero.max_hp()
+	if hero.add_point(a):
+		hero.hp = hero.max_hp() * hp_frac
+		refresh()
+		game._save()
 
 
 func _process(dt: float) -> void:

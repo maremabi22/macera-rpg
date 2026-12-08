@@ -16,6 +16,7 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - `monster.gd`: yaratıklar
 - `overlay.gd`: ekrandaki barlar, yazılar, joystick, saldırı ve yetenek tuşları
 - `items.gd`: eşya üretme ve nadirlik
+- `classes.gd`: sınıflar, statlar ve yetenek listeleri
 - `item_slot.gd`: çantadaki tek kutucuk
 - `bag.gd`: çanta ekranı
 - `map_draw.gd`: harita çizimi (mini ve büyük harita)
@@ -45,6 +46,16 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Boss'lar yere kırmızı/yeşil uyarı dairesi açar; daire dolmadan dışına çık
 - Boss canı yarıya ve çeyreğe inince yardımcı yaratık çağırır
 - Boss yenilince en az Nadir 3 eşya düşer ve çıkış kapısı açılır
+
+## Sınıflar ve statlar
+- 4 sınıf: Savaşçı (kılıç), Büyücü (asa, uzaktan), Suikastçı (iki hançer, hızlı), Destek (değnek, uzaktan, iyileştirir)
+- Her sınıfın 3 yeteneği var (Sv. 3, 6, 10):
+  - Savaşçı: Dönen Kılıç, Atılma, Yer Sarsıntısı
+  - Büyücü: Ateş Topu, Buz Halkası, Meteor Yağmuru
+  - Suikastçı: Gölge Adımı, Bıçak Yelpazesi, Gölge Pelerini
+  - Destek: Şifa Işığı, Kutsal Kalkan, Kutsal Patlama
+- 4 stat: Güç, Çeviklik, Zeka, Dayanıklılık. Her seviyede 3 puan; çantadaki Statlar bölümünden dağıtılır
+- Eski kayıtlar Savaşçı olarak açılır
 
 ## Sıradaki adımlar
 - Altın ve dükkân, evcil hayvan, görevler

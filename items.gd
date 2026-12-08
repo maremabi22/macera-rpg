@@ -26,6 +26,10 @@ const LEGEND_NAMES := {
 }
 
 
+## Oyuncunun sınıfı: düşen silahların ismi buna göre (Kılıç, Asa, Hançer, Değnek).
+static var weapon_cls := "savasci"
+
+
 static func rarity_color(r: int) -> Color:
 	return RARITY_COLORS[clampi(r, 0, 4)]
 
@@ -89,6 +93,8 @@ static func make(slot: String, lvl: int, r: int) -> Dictionary:
 		st[k] = maxi(1, roundi(st[k]))
 	var tier := 0 if lvl <= 3 else (1 if lvl <= 6 else 2)
 	var nm: String = LEGEND_NAMES[slot] if r == 4 else BASE_NAMES[slot][tier]
+	if slot == "silah" and Classes.WEAPON_NAMES.has(weapon_cls):
+		nm = Classes.WEAPON_NAMES[weapon_cls][3 if r == 4 else tier]
 	return {"slot": slot, "name": nm, "rarity": r, "lvl": lvl, "stats": st}
 
 

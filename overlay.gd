@@ -163,6 +163,9 @@ func _hud(h: Hero) -> void:
 	var y := 18.0
 	panel_sb.draw(get_canvas_item(), Rect2(x, y, 340, 140))
 	_text_l(Vector2(x + 18, y + 34), h.hero_name, 22, Color.WHITE)
+	var cn: String = h.cdata()["name"]
+	var nw := font.get_string_size(h.hero_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	_text_l(Vector2(x + 26 + nw, y + 33), cn, 16, h.cdata()["col"])
 	var lv := "Sv. %d" % h.level
 	var lw := font.get_string_size(lv, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 	_text_l(Vector2(x + 322 - lw, y + 34), lv, 22, GOLD)
@@ -184,9 +187,20 @@ func _controls() -> void:
 	var held: bool = game.atk_held
 	draw_circle(ac, 80, Color(0.85, 0.25, 0.2, 0.95 if held else 0.75))
 	draw_arc(ac, 80, 0, TAU, 48, Color(1, 0.9, 0.6, 0.9), 4, true)
-	draw_line(ac + Vector2(-20, 14), ac + Vector2(22, -28), Color.WHITE, 9)
-	draw_line(ac + Vector2(-28, 2), ac + Vector2(-8, 22), GOLD, 8)
-	draw_line(ac + Vector2(-22, 16), ac + Vector2(-34, 28), Color("#6b4423"), 8)
+	match game.hero.cls:
+		"buyucu", "destek":  # asa ve parlayan top
+			var oc: Color = game.hero.cdata()["bolt"]
+			draw_line(ac + Vector2(-24, 28), ac + Vector2(12, -14), Color("#8a5a2b"), 7)
+			draw_circle(ac + Vector2(17, -20), 14, oc)
+			draw_circle(ac + Vector2(17, -20), 7, Color.WHITE)
+		"suikastci":  # çapraz iki hançer
+			for sx in [-1.0, 1.0]:
+				draw_line(ac + Vector2(-18 * sx, 18), ac + Vector2(16 * sx, -22), Color.WHITE, 6)
+				draw_line(ac + Vector2(-22 * sx, 10), ac + Vector2(-10 * sx, 22), GOLD, 5)
+		_:
+			draw_line(ac + Vector2(-20, 14), ac + Vector2(22, -28), Color.WHITE, 9)
+			draw_line(ac + Vector2(-28, 2), ac + Vector2(-8, 22), GOLD, 8)
+			draw_line(ac + Vector2(-22, 16), ac + Vector2(-34, 28), Color("#6b4423"), 8)
 	_text_c(ac + Vector2(0, 52), "Saldır", 20, Color.WHITE)
 	for i in 3:
 		_skill_btn(i)
@@ -194,7 +208,7 @@ func _controls() -> void:
 
 func _skill_btn(i: int) -> void:
 	var c: Vector2 = game.skill_center(i)
-	var sk: Dictionary = game.SKILLS[i]
+	var sk: Dictionary = game.skills()[i]
 	var h: Hero = game.hero
 	var locked := h.level < int(sk["lvl"])
 	var cd: float = game.skill_cd[i]
@@ -204,7 +218,7 @@ func _skill_btn(i: int) -> void:
 	if locked:
 		_text_c(c + Vector2(0, 8), "Sv.%d" % int(sk["lvl"]), 20, Color(1, 1, 1, 0.6))
 		return
-	_skill_icon(i, c, Color.WHITE)
+	_skill_icon(str(sk["id"]), c, Color.WHITE)
 	if cd > 0.0:
 		var frac: float = cd / float(sk["cd"])
 		var pts := PackedVector2Array([c])
@@ -219,22 +233,58 @@ func _skill_btn(i: int) -> void:
 		draw_circle(c, r, Color(0, 0, 0.15, 0.55))
 
 
-func _skill_icon(i: int, c: Vector2, col: Color) -> void:
-	match i:
-		0:  # dönen ok
+func _skill_icon(id: String, c: Vector2, col: Color) -> void:
+	match id:
+		"spin":  # dönen ok
 			draw_arc(c, 20, -PI * 0.2, PI * 1.35, 24, col, 6, true)
 			var tip := c + Vector2(cos(-PI * 0.2), sin(-PI * 0.2)) * 20
 			draw_colored_polygon(PackedVector2Array([tip + Vector2(-8, -10), tip + Vector2(10, -4), tip + Vector2(-2, 10)]), col)
-		1:  # ileri oklar
+		"dash":  # ileri oklar
 			for k in 3:
 				var x := -16.0 + k * 13.0
 				draw_polyline(PackedVector2Array([c + Vector2(x, -13), c + Vector2(x + 11, 0), c + Vector2(x, 13)]), col, 5, true)
-		2:  # yere vuruş
+		"slam":  # yere vuruş
 			draw_line(c + Vector2(0, -22), c + Vector2(0, 4), col, 6)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-10, 0), c + Vector2(10, 0), c + Vector2(0, 12)]), col)
 			draw_line(c + Vector2(-24, 18), c + Vector2(24, 18), col, 5)
 			draw_line(c + Vector2(-20, 8), c + Vector2(-28, 2), col, 3)
 			draw_line(c + Vector2(20, 8), c + Vector2(28, 2), col, 3)
+		"fire":  # alev
+			draw_circle(c + Vector2(0, 6), 13, Color("#ff7a2a"))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-13, 4), c + Vector2(0, -24), c + Vector2(13, 4)]), Color("#ff7a2a"))
+			draw_circle(c + Vector2(0, 8), 7, Color("#ffd23f"))
+		"ice":  # kar tanesi
+			for k in 3:
+				var a := k * PI / 3.0
+				var d := Vector2(cos(a), sin(a)) * 22
+				draw_line(c - d, c + d, Color("#bff0ff"), 5)
+			draw_circle(c, 6, Color.WHITE)
+		"meteor":  # düşen taşlar
+			for k in 3:
+				var p := c + Vector2(-12 + k * 12, -8 + k * 6)
+				draw_line(p + Vector2(-12, -12), p, Color("#ffb060"), 4)
+				draw_circle(p, 6, Color("#ff7a2a"))
+		"shadow":  # gölge ve ok
+			draw_circle(c + Vector2(-8, 0), 12, Color("#8a6cff"))
+			draw_polyline(PackedVector2Array([c + Vector2(4, -12), c + Vector2(18, 0), c + Vector2(4, 12)]), col, 5, true)
+		"knives":  # yelpaze bıçaklar
+			for k in 5:
+				var a := -PI / 2.0 + (k - 2) * 0.35
+				draw_line(c + Vector2(0, 14), c + Vector2(0, 14) + Vector2(cos(a), sin(a)) * 30, col, 4)
+		"stealth":  # yarım ay pelerin
+			draw_circle(c, 18, Color("#b9a6ff"))
+			draw_circle(c + Vector2(8, -5), 16, Color(0.16, 0.3, 0.7))
+		"heal":  # artı işareti
+			draw_rect(Rect2(c - Vector2(6, 20), Vector2(12, 40)), Color("#6dff8a"))
+			draw_rect(Rect2(c - Vector2(20, 6), Vector2(40, 12)), Color("#6dff8a"))
+		"shield":  # kalkan
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-17, -18), c + Vector2(17, -18), c + Vector2(15, 4), c + Vector2(0, 22), c + Vector2(-15, 4)]), Color("#ffe28a"))
+			draw_line(c + Vector2(0, -14), c + Vector2(0, 16), Color(0.16, 0.3, 0.7), 4)
+		"holy":  # ışın patlaması
+			for k in 8:
+				var a := k * TAU / 8.0
+				draw_line(c + Vector2(cos(a), sin(a)) * 9, c + Vector2(cos(a), sin(a)) * 22, Color("#ffe28a"), 4)
+			draw_circle(c, 8, Color.WHITE)
 
 
 func _bar(pos: Vector2, sz: Vector2, frac: float, col: Color) -> void:
