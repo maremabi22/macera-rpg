@@ -27,6 +27,7 @@ var full_msg_t := 0.0
 
 # yetenekler: her sınıfın kendi 3 yeteneği var (classes.gd)
 var skill_cd := [0.0, 0.0, 0.0]
+var hit_fx := ""  # şu an vuran yeteneğin kimliği: vuruşta efekt çıkar
 var projectiles: Array = []  # uçan büyüler ve bıçaklar
 var strikes: Array = []      # gökten düşen meteorlar
 # altın, dükkân ve iksirler
@@ -2455,7 +2456,9 @@ func _do_hit() -> void:
 ## Bir yaratığa kahramanın gücüyle vurur. mult: hasar çarpanı.
 func _hit_monster(m: Monster, mult: float, force_crit := false) -> void:
 	var crit := force_crit or randf() < hero.crit_chance()
+	var fx_id := hit_fx
 	if hero.stealth_t > 0.0:
+		fx_id = "shadow"
 		# gölgeden saldırı: 3 kat hasar, kesin kritik
 		mult *= 3.0
 		crit = true
@@ -2469,6 +2472,8 @@ func _hit_monster(m: Monster, mult: float, force_crit := false) -> void:
 	overlay.pop_text(m.position + Vector3(0, m.top_h(), 0), str(int(dmg)) + ("!" if crit else ""), GOLD if crit else Color.WHITE, crit)
 	Ses.play("crit" if crit else ("hit_magic" if hero.cdata()["ranged"] else "hit"), -2.0 if crit else 0.0)
 	Ses.play("slime" if m.kind.contains("sumuk") else "mob_hurt", -6.0, 0.12, 0.18)
+	if fx_id != "":
+		Fx.impact(self, m.position + Vector3(0, m.top_h() * 0.5, 0), fx_id, m.size_k)
 	if m.take_damage(dmg, hero.position):
 		_monster_killed(m)
 
@@ -2508,7 +2513,7 @@ func use_skill(i: int) -> void:
 			Fx.blade_arc(hero, Color("#bfeaff"), 3.2, Hero.SPIN_TIME)
 			Fx.sparks(self, hero.position + Vector3(0, 1, 0), Color("#9fe0ff"), 26, 9.0, 0.25, 0.5, -2.0, 90.0)
 			Fx.flash(self, hero.position, Color("#9fe0ff"), 2.0, 6.0, 0.35)
-			_area_damage(hero.position, 3.4, 1.4, 0.0)
+			_area_damage(hero.position, 3.4, 1.4, 0.0, "spin")
 		"dash":
 			var mv := joy_vec
 			if mv.length() > 0.2:
@@ -2560,7 +2565,7 @@ func _class_skill(sid: String, tgt: Monster) -> void:
 			var t := nearest_monster(12.0)
 			var f := _aim(t)
 			hero.cast_t = Hero.CAST_TIME
-			_shoot(hp + f * 0.6 + Vector3(0, 1.3, 0), f, t, 15.0, 14.0, 2.2, Color("#ff7a2a"), 2.6, 0.0, 0.42)
+			_shoot(hp + f * 0.6 + Vector3(0, 1.3, 0), f, t, 15.0, 14.0, 2.2, Color("#ff7a2a"), 2.6, 0.0, 0.42, 0.0, "fire")
 		"ice":  # Buz Halkası: etrafındakileri dondurur
 			hero.cast_t = Hero.CAST_TIME
 			_ring(hp, 4.8, Color("#9fe8ff"), 0.45)
@@ -2568,7 +2573,7 @@ func _class_skill(sid: String, tgt: Monster) -> void:
 			Fx.ice_spikes(self, hp, 4.8, ground_h)
 			Fx.dome(self, hp, Color("#9fe8ff"), 4.6, 0.5)
 			Fx.flash(self, hp, Color("#9fe8ff"), 3.0, 9.0, 0.6)
-			_area_damage(hp, 4.8, 1.0, 2.5)
+			_area_damage(hp, 4.8, 1.0, 2.5, "ice")
 		"meteor":  # Meteor Yağmuru: hedef bölgeye 5 meteor
 			var t := nearest_monster(12.0)
 			var f := _aim(t)
@@ -2590,13 +2595,15 @@ func _class_skill(sid: String, tgt: Monster) -> void:
 			Fx.smoke(self, hero.position + Vector3(0, 0.8, 0), Color("#2a1a40"), 20, 0.6)
 			Fx.flash(self, hero.position, Color("#8a6cff"), 2.5, 6.0, 0.4)
 			hero.attack_t = hero.swing_time
+			hit_fx = "shadow"
 			_hit_monster(tgt, 2.2, true)
+			hit_fx = ""
 		"knives":  # Bıçak Yelpazesi: 5 bıçak
 			var f := _aim(nearest_monster(8.0))
 			hero.attack_t = hero.swing_time
 			for k in 5:
 				var d := f.rotated(Vector3.UP, (k - 2) * 0.24)
-				_shoot(hp + d * 0.5 + Vector3(0, 1.1, 0), d, null, 22.0, 10.0, 1.0, Color("#d8e0ea"), 0.0, 0.0, 0.14)
+				_shoot(hp + d * 0.5 + Vector3(0, 1.1, 0), d, null, 22.0, 10.0, 1.0, Color("#d8e0ea"), 0.0, 0.0, 0.14, 0.0, "knives")
 		"stealth":  # Gölge Pelerini: 5 sn görünmez, sonraki vuruş 3 kat
 			hero.stealth_t = 5.0
 			_burst(hp + Vector3(0, 1, 0), Color("#7a5cc0"), 24)
@@ -2625,7 +2632,7 @@ func _class_skill(sid: String, tgt: Monster) -> void:
 			Fx.cracks(self, hp, 5.0, Color("#ffe28a"), ground_h, 12)
 			Fx.flash(self, hp, Color("#fff1b0"), 4.0, 11.0, 0.7)
 			shake = 0.25
-			_area_damage(hp, 5.2, 1.6, 1.0)
+			_area_damage(hp, 5.2, 1.6, 1.0, "holy")
 			_heal(hero.max_hp() * 0.15)
 
 
@@ -2639,7 +2646,7 @@ func _heal(v: float) -> void:
 
 # ---------------- Uçan büyüler ----------------
 ## aoe > 0 ise çarpınca o yarıçapta patlar. heal: vuruşta canın yüzde kaçı iyileşir. target: takip edilen yaratık.
-func _shoot(from: Vector3, dir: Vector3, target: Monster, spd: float, rng: float, mult: float, col: Color, aoe := 0.0, heal := 0.0, sz := 0.2, pet_dmg := 0.0) -> void:
+func _shoot(from: Vector3, dir: Vector3, target: Monster, spd: float, rng: float, mult: float, col: Color, aoe := 0.0, heal := 0.0, sz := 0.2, pet_dmg := 0.0, fx := "") -> void:
 	var sm := SphereMesh.new()
 	sm.radius = sz
 	sm.height = sz * 2.0
@@ -2657,7 +2664,7 @@ func _shoot(from: Vector3, dir: Vector3, target: Monster, spd: float, rng: float
 	lt.light_energy = 0.8
 	lt.omni_range = 3.0
 	mi.add_child(lt)
-	projectiles.append({"node": mi, "dir": dir.normalized(), "t": target, "spd": spd, "left": rng, "mult": mult, "col": col, "aoe": aoe, "heal": heal, "pet": pet_dmg})
+	projectiles.append({"node": mi, "dir": dir.normalized(), "t": target, "spd": spd, "left": rng, "mult": mult, "col": col, "aoe": aoe, "heal": heal, "pet": pet_dmg, "fx": fx})
 
 
 func _update_projectiles(dt: float) -> void:
@@ -2692,10 +2699,12 @@ func _update_projectiles(dt: float) -> void:
 					if m.is_alive() and Vector2(m.position.x - c.x, m.position.z - c.z).length() < float(p["aoe"]) + m.radius:
 						pet_hit(m, p["pet"])
 			else:
-				_area_damage(c, p["aoe"], p["mult"], 0.0)
+				_area_damage(c, p["aoe"], p["mult"], 0.0, str(p["fx"]))
 		elif hit != null:
 			_burst(nd.position, p["col"], 8)
+			hit_fx = str(p["fx"])
 			_hit_monster(hit, p["mult"])
+			hit_fx = ""
 			if float(p["heal"]) > 0.0:
 				_heal(hero.max_hp() * float(p["heal"]))
 		nd.queue_free()
@@ -2735,16 +2744,18 @@ func _update_strikes(dt: float) -> void:
 			var gp := Vector3(s["pos"].x, ground_h(s["pos"].x, s["pos"].z), s["pos"].z)
 			_burst(gp + Vector3(0, 0.3, 0), Color("#ffb060"), 26)
 			Fx.cracks(self, gp, 2.4, Color("#ff6a1a"), ground_h, 6)
+			Fx.nova(self, gp + Vector3(0, 0.5, 0), Color("#ff6a1a"), 2.6, 0.5)
 			Fx.smoke(self, gp + Vector3(0, 0.4, 0), Color("#3a2a22"), 14, 0.7)
 			Fx.flash(self, gp, Color("#ff8a3a"), 3.0, 8.0, 0.45)
 			shake = maxf(shake, 0.15)
-			_area_damage(s["pos"], 2.4, 1.3, 0.5)
+			_area_damage(s["pos"], 2.4, 1.3, 0.5, "meteor")
 			nd.queue_free()
 			s["mark"].queue_free()
 			strikes.remove_at(i)
 
 
-func _area_damage(center: Vector3, r: float, mult: float, stun: float) -> void:
+func _area_damage(center: Vector3, r: float, mult: float, stun: float, fx := "") -> void:
+	hit_fx = fx
 	for m in monsters:
 		if not m.is_alive():
 			continue
@@ -2754,6 +2765,7 @@ func _area_damage(center: Vector3, r: float, mult: float, stun: float) -> void:
 		if stun > 0.0 and not m.is_boss:
 			m.stun_t = stun
 		_hit_monster(m, mult)
+	hit_fx = ""
 
 
 func _dash_update(dt: float) -> void:
@@ -2767,7 +2779,9 @@ func _dash_update(dt: float) -> void:
 		var d := Vector2(m.position.x - hero.position.x, m.position.z - hero.position.z).length()
 		if d < 1.4 + m.radius:
 			dash_hit.append(m)
+			hit_fx = "dash"
 			_hit_monster(m, 1.2)
+			hit_fx = ""
 
 
 func _slam_impact() -> void:
@@ -2777,7 +2791,7 @@ func _slam_impact() -> void:
 	Fx.smoke(self, hero.position + Vector3(0, 0.3, 0), Color("#a0846a"), 24, 1.6)
 	Fx.flash(self, hero.position, Color("#ffb347"), 3.5, 9.0, 0.5)
 	shake = 0.35
-	_area_damage(hero.position, 5.0, 1.8, 2.0)
+	_area_damage(hero.position, 5.0, 1.8, 2.0, "slam")
 
 
 func _ring(pos: Vector3, r: float, col: Color, dur: float) -> void:

@@ -356,3 +356,89 @@ static func smoke(root: Node, pos: Vector3, col: Color, n := 22, r := 0.8) -> vo
 	p.global_position = pos
 	p.emitting = true
 	root.get_tree().create_timer(1.8).timeout.connect(p.queue_free)
+
+
+## Kameraya bakan parlak kesik çizgisi (kılıç/hançer vuruşu).
+static func slash(root: Node, pos: Vector3, col: Color, ln := 2.2, ang := 0.0, dur := 0.25) -> void:
+	var q := QuadMesh.new()
+	q.size = Vector2(ln, ln * 0.09)
+	var m := add_mat(Color(col, 0.95), 1.8)
+	m.albedo_texture = dot_tex()
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	mi.global_position = pos
+	var cam := root.get_viewport().get_camera_3d()
+	if cam != null:
+		mi.look_at(cam.global_position, Vector3.UP, true)
+	mi.rotate_object_local(Vector3.BACK, ang)
+	mi.scale = Vector3(0.2, 1, 1)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(1, 1, 1), dur * 0.35).set_ease(Tween.EASE_OUT)
+	tw.tween_property(m, "albedo_color:a", 0.0, dur * 0.65)
+	tw.tween_callback(mi.queue_free)
+
+
+## Parlak küre patlaması (nova).
+static func nova(root: Node, pos: Vector3, col: Color, r: float, dur := 0.45) -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 20
+	sm.rings = 10
+	for layer in 2:
+		var m := add_mat(Color(col if layer == 0 else col.lightened(0.25), 0.5 if layer == 0 else 0.6), 1.3)
+		var mi := MeshInstance3D.new()
+		mi.mesh = sm
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		mi.global_position = pos
+		mi.scale = Vector3.ONE * 0.1
+		var rr := r if layer == 0 else r * 0.45
+		var tw := mi.create_tween().set_parallel(true)
+		tw.tween_property(mi, "scale", Vector3.ONE * rr, dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(m, "albedo_color:a", 0.0, dur).set_ease(Tween.EASE_IN)
+		tw.chain().tween_callback(mi.queue_free)
+
+
+## Yetenek canavara değdiğinde çıkan vuruş efekti. k: canavarın boyu (büyük canavarda büyük efekt).
+static func impact(root: Node, pos: Vector3, id: String, k := 1.0) -> void:
+	var s := clampf(k, 0.8, 2.0)
+	var a := randf_range(-0.6, 0.6)
+	match id:
+		"spin":
+			slash(root, pos, Color("#8fdcff"), 2.4 * s, a)
+			sparks(root, pos, Color("#9fe0ff"), 10, 6.0, 0.22, 0.4, -4.0, 90.0)
+		"dash":
+			slash(root, pos, Color("#e8f4ff"), 2.8 * s, 0.1 + a * 0.3)
+			sparks(root, pos, Color("#cfe8ff"), 8, 5.0, 0.2, 0.35, -4.0, 90.0)
+		"slam":
+			nova(root, pos, Color("#ff9a3a"), 1.1 * s, 0.3)
+			sparks(root, pos, Color("#ffb347"), 14, 7.0, 0.25, 0.6, -12.0, 50.0)
+		"fire":
+			nova(root, pos, Color("#ff6a1a"), 1.3 * s, 0.35)
+			sparks(root, pos, Color("#ff9a2a"), 16, 5.0, 0.3, 0.6, 2.0, 120.0)
+		"ice":
+			nova(root, pos, Color("#9fe8ff"), 1.0 * s, 0.3)
+			sparks(root, pos, Color("#e0faff"), 14, 6.0, 0.22, 0.6, -8.0, 100.0)
+			slash(root, pos, Color("#bff0ff"), 1.6 * s, PI / 4.0, 0.3)
+			slash(root, pos, Color("#bff0ff"), 1.6 * s, -PI / 4.0, 0.3)
+		"meteor":
+			nova(root, pos, Color("#ff7a2a"), 2.2 * s, 0.5)
+			sparks(root, pos, Color("#ffb060"), 22, 8.0, 0.32, 0.7, -10.0, 100.0)
+		"shadow":
+			slash(root, pos, Color("#b48cff"), 2.6 * s, PI / 4.0 + a * 0.2, 0.3)
+			slash(root, pos, Color("#b48cff"), 2.6 * s, -PI / 4.0 + a * 0.2, 0.3)
+			smoke(root, pos, Color("#2a1a40"), 10, 0.4)
+			sparks(root, pos, Color("#9a6cff"), 12, 5.0, 0.25, 0.5, -3.0, 120.0)
+		"knives":
+			slash(root, pos, Color("#e6ecf5"), 1.6 * s, a)
+			sparks(root, pos, Color("#ffffff"), 6, 5.0, 0.18, 0.3, -6.0, 90.0)
+		"holy":
+			nova(root, pos, Color("#ffe28a"), 1.3 * s, 0.4)
+			sparks(root, pos, Color("#fff1b0"), 14, 4.0, 0.26, 0.7, 3.0, 60.0)
+		_:
+			sparks(root, pos, Color.WHITE, 8, 5.0, 0.22, 0.4, -6.0, 90.0)

@@ -21,8 +21,18 @@ func _ready():
 		g.skill_cd = [0.0, 0.0, 0.0]
 		g.hero.mana = 9999.0
 		g.hero.attack_t = 0.0
+		var mm = null
+		for m in g.monsters:
+			if m.is_alive():
+				mm = m
+				break
+		mm.max_hp = 999999.0
+		mm.hp = 999999.0
+		mm.position = g.hero.position + Vector3(2.6, 0, 0)
+		mm.stun_t = 5.0
+		g.hero.facing = PI / 2.0
 		g.use_skill(i)
-		var delays := {"meteor": 1.1, "fire": 0.35, "slam": 0.55}
+		var delays := {"meteor": 0.68, "fire": 0.22, "slam": 0.62, "dash": 0.08, "knives": 0.16, "spin": 0.05, "ice": 0.06, "holy": 0.06, "shadow": 0.06}
 		var sid := str(g.skills()[i]["id"])
 		await _wait(float(delays.get(sid, 0.15)))
 		await _shot("fx_%s_%s" % [cls, sid])
