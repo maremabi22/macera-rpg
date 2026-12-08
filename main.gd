@@ -2505,6 +2505,9 @@ func use_skill(i: int) -> void:
 		"spin":
 			hero.spin_t = Hero.SPIN_TIME
 			_ring(hero.position, 3.4, Color("#9fe0ff"), 0.4)
+			Fx.blade_arc(hero, Color("#bfeaff"), 3.2, Hero.SPIN_TIME)
+			Fx.sparks(self, hero.position + Vector3(0, 1, 0), Color("#9fe0ff"), 26, 9.0, 0.25, 0.5, -2.0, 90.0)
+			Fx.flash(self, hero.position, Color("#9fe0ff"), 2.0, 6.0, 0.35)
 			_area_damage(hero.position, 3.4, 1.4, 0.0)
 		"dash":
 			var mv := joy_vec
@@ -2515,6 +2518,8 @@ func use_skill(i: int) -> void:
 			hero.facing = atan2(dash_dir.x, dash_dir.z)
 			dash_t = 0.25
 			hero.dash_t = 0.25
+			_ring(hero.position, 1.8, Color("#cfe8ff"), 0.25)
+			Fx.smoke(self, hero.position + Vector3(0, 0.4, 0), Color("#c9d6e6"), 10, 0.5)
 			dash_hit.clear()
 		"slam":
 			slam_t = Hero.SLAM_TIME
@@ -2560,6 +2565,9 @@ func _class_skill(sid: String, tgt: Monster) -> void:
 			hero.cast_t = Hero.CAST_TIME
 			_ring(hp, 4.8, Color("#9fe8ff"), 0.45)
 			_burst(hp + Vector3(0, 0.4, 0), Color("#d8f6ff"), 40)
+			Fx.ice_spikes(self, hp, 4.8, ground_h)
+			Fx.dome(self, hp, Color("#9fe8ff"), 4.6, 0.5)
+			Fx.flash(self, hp, Color("#9fe8ff"), 3.0, 9.0, 0.6)
 			_area_damage(hp, 4.8, 1.0, 2.5)
 		"meteor":  # Meteor Yağmuru: hedef bölgeye 5 meteor
 			var t := nearest_monster(12.0)
@@ -2570,14 +2578,17 @@ func _class_skill(sid: String, tgt: Monster) -> void:
 				var off := Vector3.ZERO if k == 0 else Vector3(randf_range(-2.6, 2.6), 0, randf_range(-2.6, 2.6))
 				_meteor(c + off, 0.6 + k * 0.25)
 		"shadow":  # Gölge Adımı: hedefin arkasına ışınlan ve vur
-			_burst(hp + Vector3(0, 1, 0), Color("#6b3fa0"), 20)
+			_burst(hp + Vector3(0, 1, 0), Color("#8a5cd0"), 20)
+			Fx.smoke(self, hp + Vector3(0, 0.8, 0), Color("#2a1a40"), 20, 0.6)
 			var away := tgt.position - hp
 			away.y = 0.0
 			away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
 			hero.position = resolve(tgt.position + away * (tgt.radius + 0.9), 0.45)
 			_aim(tgt)
 			cam.position = cam.position.lerp(hero.position + CAM_OFF, 0.5)
-			_burst(hero.position + Vector3(0, 1, 0), Color("#6b3fa0"), 20)
+			_burst(hero.position + Vector3(0, 1, 0), Color("#8a5cd0"), 20)
+			Fx.smoke(self, hero.position + Vector3(0, 0.8, 0), Color("#2a1a40"), 20, 0.6)
+			Fx.flash(self, hero.position, Color("#8a6cff"), 2.5, 6.0, 0.4)
 			hero.attack_t = hero.swing_time
 			_hit_monster(tgt, 2.2, true)
 		"knives":  # Bıçak Yelpazesi: 5 bıçak
@@ -2588,22 +2599,31 @@ func _class_skill(sid: String, tgt: Monster) -> void:
 				_shoot(hp + d * 0.5 + Vector3(0, 1.1, 0), d, null, 22.0, 10.0, 1.0, Color("#d8e0ea"), 0.0, 0.0, 0.14)
 		"stealth":  # Gölge Pelerini: 5 sn görünmez, sonraki vuruş 3 kat
 			hero.stealth_t = 5.0
-			_burst(hp + Vector3(0, 1, 0), Color("#3b2a55"), 30)
+			_burst(hp + Vector3(0, 1, 0), Color("#7a5cc0"), 24)
+			Fx.smoke(self, hp + Vector3(0, 0.8, 0), Color("#241634"), 30, 0.9)
 			overlay.notify("Görünmezsin! Sonraki vuruşun 3 kat", Color("#b9a6ff"))
 		"heal":  # Şifa Işığı
 			hero.cast_t = Hero.CAST_TIME
 			_heal(hero.max_hp() * 0.35)
 			_ring(hp, 2.5, Color("#7dff9a"), 0.5)
-			_burst(hp + Vector3(0, 1, 0), Color("#a8ffb8"), 30)
+			Fx.pillar(self, hp, Color("#7dff9a"), 1.1, 9.0, 1.0)
+			Fx.rise(self, hp + Vector3(0, 0.2, 0), Color("#a8ffb8"), 40, 1.2, 1.3)
+			Fx.flash(self, hp, Color("#7dff9a"), 2.5, 7.0, 0.8)
 		"shield":  # Kutsal Kalkan: 6 sn az hasar
 			hero.cast_t = Hero.CAST_TIME
 			hero.shield_t = 6.0
 			_burst(hp + Vector3(0, 1, 0), Color("#ffe28a"), 24)
+			Fx.dome(self, hp, Color("#ffe28a"), 2.2, 0.55)
+			Fx.rise(self, hp + Vector3(0, 0.2, 0), Color("#ffe28a"), 26, 1.0, 1.0)
+			Fx.flash(self, hp, Color("#ffe28a"), 2.5, 7.0, 0.6)
 			overlay.notify("Kalkan: 6 sn boyunca %60 az hasar", Color("#ffe28a"))
 		"holy":  # Kutsal Patlama: hasar + sersemletme + şifa
 			hero.cast_t = Hero.CAST_TIME
 			_ring(hp, 5.2, Color("#ffe28a"), 0.5)
 			_burst(hp + Vector3(0, 0.6, 0), Color("#fff1b0"), 44)
+			Fx.pillar(self, hp, Color(1.0, 0.75, 0.3, 0.6), 1.3, 12.0, 0.8)
+			Fx.cracks(self, hp, 5.0, Color("#ffe28a"), ground_h, 12)
+			Fx.flash(self, hp, Color("#fff1b0"), 4.0, 11.0, 0.7)
 			shake = 0.25
 			_area_damage(hp, 5.2, 1.6, 1.0)
 			_heal(hero.max_hp() * 0.15)
@@ -2627,10 +2647,11 @@ func _shoot(from: Vector3, dir: Vector3, target: Monster, spd: float, rng: float
 	sm.rings = 5
 	var mi := MeshInstance3D.new()
 	mi.mesh = sm
-	mi.material_override = _glow_mat(col)
+	mi.material_override = Fx.add_mat(col.lerp(Color.WHITE, 0.3), 1.3)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = from
 	world.add_child(mi)
+	Fx.trail(mi, col, sz * (2.2 if aoe > 0.0 else 1.8), 24 if aoe > 0.0 else 14, 0.4 if aoe > 0.0 else 0.22)
 	var lt := OmniLight3D.new()
 	lt.light_color = col
 	lt.light_energy = 0.8
@@ -2663,7 +2684,9 @@ func _update_projectiles(dt: float) -> void:
 		if float(p["aoe"]) > 0.0:
 			var c := Vector3(nd.position.x, 0, nd.position.z)
 			_ring(c, p["aoe"], p["col"], 0.35)
-			_burst(nd.position, p["col"], 24)
+			_burst(nd.position, p["col"], 30)
+			Fx.smoke(self, nd.position, Color("#3a2a22"), 14, 0.6)
+			Fx.flash(self, nd.position, p["col"], 3.0, 8.0, 0.45)
 			if float(p["pet"]) > 0.0:
 				for m in monsters.duplicate():
 					if m.is_alive() and Vector2(m.position.x - c.x, m.position.z - c.z).length() < float(p["aoe"]) + m.radius:
@@ -2686,9 +2709,10 @@ func _meteor(pos: Vector3, delay: float) -> void:
 	sm.height = 0.9
 	var mi := MeshInstance3D.new()
 	mi.mesh = sm
-	mi.material_override = _glow_mat(Color("#ff8a3a"))
+	mi.material_override = Fx.add_mat(Color("#ffa050"), 1.4)
 	mi.position = pos + Vector3(2.0, 14.0, 0)
 	world.add_child(mi)
+	Fx.trail(mi, Color("#ff6a1a"), 0.7, 26, 0.45)
 	var mark := MeshInstance3D.new()
 	mark.mesh = _disc(2.4)
 	mark.material_override = _glow_mat(Color(1.0, 0.5, 0.15, 0.25))
@@ -2696,7 +2720,7 @@ func _meteor(pos: Vector3, delay: float) -> void:
 	mark.position = Vector3(pos.x, 0.06 + ground_h(pos.x, pos.z), pos.z)
 	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(mark)
-	strikes.append({"node": mi, "mark": mark, "pos": Vector3(pos.x, 0, pos.z), "t": delay, "max": delay})
+	strikes.append({"node": mi, "mark": mark, "pos": Vector3(pos.x, ground_h(pos.x, pos.z), pos.z), "t": delay, "max": delay})
 
 
 func _update_strikes(dt: float) -> void:
@@ -2708,7 +2732,11 @@ func _update_strikes(dt: float) -> void:
 		nd.position = (s["pos"] as Vector3) + Vector3(2.0, 14.0, 0).lerp(Vector3(0, 0.3, 0), k)
 		if float(s["t"]) <= 0.0:
 			_ring(s["pos"], 2.4, Color("#ff9a3a"), 0.35)
-			_burst((s["pos"] as Vector3) + Vector3(0, 0.3, 0), Color("#ffb060"), 22)
+			var gp := Vector3(s["pos"].x, ground_h(s["pos"].x, s["pos"].z), s["pos"].z)
+			_burst(gp + Vector3(0, 0.3, 0), Color("#ffb060"), 26)
+			Fx.cracks(self, gp, 2.4, Color("#ff6a1a"), ground_h, 6)
+			Fx.smoke(self, gp + Vector3(0, 0.4, 0), Color("#3a2a22"), 14, 0.7)
+			Fx.flash(self, gp, Color("#ff8a3a"), 3.0, 8.0, 0.45)
 			shake = maxf(shake, 0.15)
 			_area_damage(s["pos"], 2.4, 1.3, 0.5)
 			nd.queue_free()
@@ -2732,7 +2760,7 @@ func _dash_update(dt: float) -> void:
 	dash_t -= dt
 	hero.moving = false
 	hero.position = resolve(hero.position + dash_dir * 28.0 * (1.0 + hero.wing_bonus("dash") / 100.0) * dt, 0.45)
-	_burst(hero.position + Vector3(0, 0.6, 0), Color("#cfe8ff"), 3)
+	Fx.sparks(self, hero.position + Vector3(0, 0.9, 0), Color("#cfe8ff"), 4, 1.5, 0.45, 0.35, 0.0, 180.0)
 	for m in monsters:
 		if not m.is_alive() or dash_hit.has(m):
 			continue
@@ -2744,32 +2772,17 @@ func _dash_update(dt: float) -> void:
 
 func _slam_impact() -> void:
 	_ring(hero.position, 5.0, Color("#ffb347"), 0.5)
-	_burst(hero.position + Vector3(0, 0.2, 0), Color("#a0784a"), 36)
+	_burst(hero.position + Vector3(0, 0.2, 0), Color("#ffb347"), 30)
+	Fx.cracks(self, hero.position, 4.6, Color("#ff8a2a"), ground_h)
+	Fx.smoke(self, hero.position + Vector3(0, 0.3, 0), Color("#a0846a"), 24, 1.6)
+	Fx.flash(self, hero.position, Color("#ffb347"), 3.5, 9.0, 0.5)
 	shake = 0.35
 	_area_damage(hero.position, 5.0, 1.8, 2.0)
 
 
 func _ring(pos: Vector3, r: float, col: Color, dur: float) -> void:
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.85
-	tm.outer_radius = 1.0
-	tm.rings = 40
-	tm.ring_segments = 6
-	var mt := StandardMaterial3D.new()
-	mt.albedo_color = Color(col, 0.85)
-	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var mi := MeshInstance3D.new()
-	mi.mesh = tm
-	mi.material_override = mt
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = pos + Vector3(0, 0.3, 0)
-	mi.scale = Vector3(0.3, 1.0, 0.3)
-	add_child(mi)
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(mi, "scale", Vector3(r, 1.0, r), dur)
-	tw.tween_property(mt, "albedo_color:a", 0.0, dur)
-	tw.chain().tween_callback(mi.queue_free)
+	var p := Vector3(pos.x, ground_h(pos.x, pos.z), pos.z)
+	Fx.shockwave(self, p, r, col, dur + 0.1)
 
 
 func _monster_killed(m: Monster) -> void:
@@ -3212,32 +3225,7 @@ func _revive() -> void:
 
 
 func _burst(pos: Vector3, col: Color, n: int) -> void:
-	var p := CPUParticles3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.08
-	sm.height = 0.16
-	sm.radial_segments = 6
-	sm.rings = 3
-	var mt := StandardMaterial3D.new()
-	mt.albedo_color = col
-	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.material = mt
-	p.mesh = sm
-	p.amount = n
-	p.one_shot = true
-	p.explosiveness = 0.95
-	p.lifetime = 0.9
-	p.direction = Vector3.UP
-	p.spread = 70.0
-	p.initial_velocity_min = 3.0
-	p.initial_velocity_max = 6.0
-	p.gravity = Vector3(0, -9, 0)
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.4
-	add_child(p)
-	p.position = pos
-	p.emitting = true
-	get_tree().create_timer(1.6).timeout.connect(p.queue_free)
+	Fx.sparks(self, pos, col, n, 6.0, 0.3, 0.8, -7.0, 70.0)
 
 
 # ---------------- Dokunma ve klavye ----------------
