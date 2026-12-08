@@ -3633,7 +3633,7 @@ var gm_ui: GMUI
 var cmd_btn: Button
 var console: GMConsole
 
-## "gamemaster" hesabıyla giriş yapıldıysa karakter GM olur.
+## "gamemaster1" hesabıyla giriş yapıldıysa karakter GM olur.
 func update_gm() -> void:
 	if hero == null or not playing:
 		return

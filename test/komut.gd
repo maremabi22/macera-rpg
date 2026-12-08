@@ -13,7 +13,7 @@ func _ready():
 	await _wait(0.6)
 	Online.logout()
 	# GM
-	Online.register("gamemaster", "gmsifre1", func(ok, m): res.append([ok, m]))
+	Online.register("gamemaster1", "gmsifre1", func(ok, m): res.append([ok, m]))
 	await _wait(0.6)
 	print("kayıtlar: ", res)
 	g = load("res://main.tscn").instantiate()
@@ -26,7 +26,7 @@ func _ready():
 	g.open_console()
 	var c = g.console
 	for line in ["/yardim", "/tp 30 -20", "/nerede", "/seviye 20", "/altin 5000", "/cagir kurt 3", "/ucus",
-			"/oyuncular", "/ban ali hile yaptı", "/ban gamemaster", "/banlist", "/mute ali", "/bilmem"]:
+			"/oyuncular", "/ban ali hile yaptı", "/ban gamemaster1", "/banlist", "/mute ali", "/bilmem"]:
 		await c.run(line)
 		await _wait(0.25)
 	await _shot("komut")

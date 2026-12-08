@@ -13,7 +13,7 @@ func _ready():
 	# sahte GM girişi
 	Online.user_id = "x"
 	Online.refresh_token = "y"
-	Online.username = "gamemaster"
+	Online.username = "gamemaster1"
 	Online.changed.emit()
 	g.hero.position = Vector3(4, 0, 10)
 	Ses.cam_dist = 0

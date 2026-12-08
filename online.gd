@@ -16,7 +16,7 @@ const PUSH_GAP := 45.0        # otomatik gönderim en sık bu kadar saniyede bir
 
 var base_url := SUPABASE_URL  # testler sahte sunucu adresi verebilir
 var api_key := ANON_KEY
-const GM_NAME := "gamemaster"   # Game Master hesabı
+const GM_NAME := "gamemaster1"   # Game Master hesabı
 var username := ""
 var user_id := ""
 var access_token := ""

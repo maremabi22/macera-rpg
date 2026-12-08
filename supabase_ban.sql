@@ -13,7 +13,7 @@ alter table public.bans enable row level security;
 -- Giriş yapan kişi GM mi? / Giriş yapanın kullanıcı adı
 create or replace function public.is_gm() returns boolean
 language sql stable as $$
-  select coalesce(auth.jwt() ->> 'email', '') = 'gamemaster@oyuncu.macerarpg.app'
+  select coalesce(auth.jwt() ->> 'email', '') = 'gamemaster1@oyuncu.macerarpg.app'
 $$;
 create or replace function public.my_name() returns text
 language sql stable as $$
@@ -27,8 +27,8 @@ drop policy if exists "gm ban siler" on public.bans;
 -- oyuncu sadece kendi banını görür; GM hepsini görür
 create policy "ban okuma" on public.bans for select using (public.is_gm() or username = public.my_name());
 -- sadece GM banlar / ban kaldırır; GM kendini banlayamaz
-create policy "gm ban ekler" on public.bans for insert with check (public.is_gm() and username <> 'gamemaster');
-create policy "gm ban gunceller" on public.bans for update using (public.is_gm()) with check (public.is_gm() and username <> 'gamemaster');
+create policy "gm ban ekler" on public.bans for insert with check (public.is_gm() and username <> 'gamemaster1');
+create policy "gm ban gunceller" on public.bans for update using (public.is_gm()) with check (public.is_gm() and username <> 'gamemaster1');
 create policy "gm ban siler" on public.bans for delete using (public.is_gm());
 
 -- GM oyuncu listesini (kullanıcı adları) görebilir
