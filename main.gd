@@ -35,6 +35,7 @@ const POTION_KEYS := ["can", "mana", "parsomen"]
 var potion_cd := 0.0
 var merchants: Array = []    # tüccarların yerleri (Vector3)
 var markets: Array = []      # pazar tezgâhlarının yerleri (Vector3)
+var npc_models: Array = []   # NPC modelleri (oyuncuya dönerler)
 var market_ui: MarketUI
 var shop_ui: ShopUI
 var shop_btn: Button
@@ -381,6 +382,7 @@ func _load_zone(z: String) -> void:
 	grass_nodes.clear()
 	merchants.clear()
 	markets.clear()
+	npc_models.clear()
 	npcs.clear()
 	walk.clear()
 	telegraphs.clear()    # düğümleri world ile birlikte silindi
@@ -1012,27 +1014,11 @@ func _merchant(pos: Vector3, rot: float) -> void:
 	_inst(barrel, wood.darkened(0.1), Vector3(1.9, 0.4, 0.3), g)
 	_inst(barrel, wood.darkened(0.25), Vector3(2.1, 0.4, -0.5), g)
 	# satıcı (tezgâhın arkasında)
-	var body := CylinderMesh.new()
-	body.top_radius = 0.24
-	body.bottom_radius = 0.34
-	body.height = 1.0
-	_inst(body, Color("#3f7d4a"), Vector3(0, 1.0, -0.35), g)
-	_inst(_box(Vector3(0.42, 0.5, 0.06)), Color("#efe2d0"), Vector3(0, 1.0, -0.06), g)
-	var head := SphereMesh.new()
-	head.radius = 0.24
-	head.height = 0.48
-	_inst(head, Color("#f2c79b"), Vector3(0, 1.75, -0.35), g)
-	_inst(_box(Vector3(0.26, 0.06, 0.05)), Color("#4a2e1a"), Vector3(0, 1.68, -0.12), g)
-	for sx in [-0.08, 0.08]:
-		var e := SphereMesh.new()
-		e.radius = 0.035
-		e.height = 0.07
-		_inst(e, Color("#1a1a1a"), Vector3(sx, 1.79, -0.13), g)
-	var hat := CylinderMesh.new()
-	hat.top_radius = 0.2
-	hat.bottom_radius = 0.34
-	hat.height = 0.22
-	_inst(hat, Color("#7a4a2a"), Vector3(0, 2.0, -0.35), g)
+	var seller := NpcModel.new()
+	seller.position = Vector3(0, 0, -0.45)
+	g.add_child(seller)
+	seller.setup("tuccar", 0.0)
+	npc_models.append(seller)
 	var lbl := Label3D.new()
 	lbl.text = "Tüccar"
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1057,6 +1043,41 @@ func _npc(id: String, pos: Vector3, rot: float) -> void:
 	g.position = pos
 	g.rotation.y = rot
 	world.add_child(g)
+	var top := 2.6
+	if NpcModel.has(id):
+		var nm := NpcModel.new()
+		g.add_child(nm)
+		nm.setup(id, rot)
+		npc_models.append(nm)
+		top = 2.95
+		if id == "kayikci":   # yanında duran kürek
+			var oar := _inst(_box(Vector3(0.07, 2.2, 0.07)), Color("#a8763f"), Vector3(0.85, 1.1, 0.2), g)
+			oar.rotation.z = -0.08
+			_inst(_box(Vector3(0.26, 0.55, 0.05)), Color("#a8763f"), Vector3(0.8, 0.28, 0.2), g)
+	else:
+		_npc_prims(id, g)
+	var lbl := Label3D.new()
+	lbl.text = Quests.NPC_NAMES[id]
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 56
+	lbl.outline_size = 14
+	lbl.pixel_size = 0.0075
+	lbl.modulate = Color("#ffe9a8")
+	lbl.position = Vector3(0, top, 0)
+	g.add_child(lbl)
+	var mark := Label3D.new()
+	mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	mark.font_size = 150
+	mark.outline_size = 24
+	mark.pixel_size = 0.0075
+	mark.position = Vector3(0, top + 0.75, 0)
+	g.add_child(mark)
+	_add_obstacle(Vector2(pos.x, pos.z), 0.6)
+	npcs.append({"id": id, "pos": pos, "mark": mark})
+
+
+## Eski basit NPC gövdesi (modeli olmayan NPC'ler için yedek).
+func _npc_prims(id: String, g: Node3D) -> void:
 	var robe := Color("#3b5ba8") if id == "muhtar" else Color("#4f6b35")
 	if id == "usta":
 		robe = Color("#e9e4f5")
@@ -1161,24 +1182,6 @@ func _npc(id: String, pos: Vector3, rot: float) -> void:
 		var b := _inst(bow, Color("#8a5a2b"), Vector3(0, 1.3, -0.25), g)
 		b.rotation = Vector3(0, 0, PI / 2)
 		b.scale = Vector3(1, 1, 0.5)
-	var lbl := Label3D.new()
-	lbl.text = Quests.NPC_NAMES[id]
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 56
-	lbl.outline_size = 14
-	lbl.pixel_size = 0.0075
-	lbl.modulate = Color("#ffe9a8")
-	lbl.position = Vector3(0, 2.6, 0)
-	g.add_child(lbl)
-	var mark := Label3D.new()
-	mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	mark.font_size = 150
-	mark.outline_size = 24
-	mark.pixel_size = 0.0075
-	mark.position = Vector3(0, 3.35, 0)
-	g.add_child(mark)
-	_add_obstacle(Vector2(pos.x, pos.z), 0.6)
-	npcs.append({"id": id, "pos": pos, "mark": mark})
 
 
 func near_npc() -> String:
@@ -2357,6 +2360,8 @@ func _process(dt: float) -> void:
 		ambient.tick(dt, hero.position)
 	_update_telegraphs(dt)
 	potion_cd = maxf(0.0, potion_cd - dt)
+	for npm in npc_models:
+		npm.tick(dt, hero.position)
 	var nm := near_market()
 	shop_btn.visible = not dead and (nm or near_merchant())
 	if shop_btn.visible and shop_btn.text != ("Pazar" if nm else "Dükkân"):
