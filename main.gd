@@ -1839,7 +1839,7 @@ const CAMPS_ORMAN := [
 	[124.0, 17, 18, ["zmantar", "kurt"], 7, "Zehirli Mantarlık"],
 	[150.0, 19, 20, ["orumcek", "zmantar", "kurt"], 8, "Karanlık Koru"],
 ]
-const CAMP_R := 18.0
+const CAMP_R := 24.0
 
 
 ## Avlanma alanlarının yerini seçer (yollardan, kapılardan ve diğer alanlardan uzak).

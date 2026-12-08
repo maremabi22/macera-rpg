@@ -140,7 +140,7 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Dosyalar: `online.gd` (sunucuyla konuşma), `account_ui.gd` (hesap penceresi), `supabase.sql` (tablo ve güvenlik kuralları), `test/online.gd` (sahte sunucuyla test).
 
 ## Denge ve gerçek eşya simgeleri (v3.1)
-- **Avlanma alanları**: canavarlar artık haritaya rastgele dağılmıyor; her bölgede adı ve seviyesi yazan alanlar var (ör. "Sümük Çayırı Sv.1-2", "Kurt İni Sv.10-11"). Yerde görünmez (sadece tabelası var), haritada soluk daire olarak görünür. Alanlar geniştir (yarıçap 18 m), canavarlar dip dibe durmaz. Canavarlar alanın içinde doğar, dolaşır ve kovalarken alanın dışına çıkmaz.
+- **Avlanma alanları**: canavarlar artık haritaya rastgele dağılmıyor; her bölgede adı ve seviyesi yazan alanlar var (ör. "Sümük Çayırı Sv.1-2", "Kurt İni Sv.10-11"). Yerde ve mini haritada çember görünmez (sadece tabelası ve büyük haritada adı var). Alanlar geniştir (yarıçap 24 m), canavarlar dip dibe durmaz. Canavarlar alanın içinde doğar, dolaşır ve kovalarken alanın dışına çıkmaz.
 - **Canavarlar daha dayanıklı**: can seviyeye göre ~1.85×–2.8× arttı, saldırı %15 arttı. Boss'lar %35 daha fazla cana ve %10 daha güçlü saldırıya sahip.
 - **Can barları** yakındaki her canavarda görünür ve "can / en yüksek can" sayısını yazar; elitlerin barı daha geniştir.
 - **Seviye atlama yavaşladı** (en yüksek seviye 100). Üç dilim: 1–58 normal, 59–71 üç kat, 72–100 sekiz kat daha fazla EXP ister. EXP barı yüzde olarak gösterilir (ör. EXP %12.45).
