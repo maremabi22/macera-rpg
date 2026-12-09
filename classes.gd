@@ -96,7 +96,7 @@ const WEAPON_NAMES := {
 	"buyucu": ["Tahta Asa", "Kristal Asa", "Yıldız Asası", "Ejder Asası"],
 	"suikastci": ["Paslı Hançerler", "Çelik Hançerler", "Gölge Hançerleri", "Gece Hançerleri"],
 	"destek": ["Söğüt Değnek", "Gümüş Değnek", "Işık Değneği", "Anka Değneği"],
-	"okcu": ["Avcı Yayı", "Gürgen Yayı", "Ay Yayı", "Anka Yayı"],
+	"okcu": ["Avcı Yayı", "Gürgen Yayı", "Ay Yayı", "Kartal Kanadı"],
 }
 
 

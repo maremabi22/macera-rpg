@@ -9,7 +9,7 @@ const LOOK := [
 	[Color("#6b3f22"), Color("#3f2a18"), Color("#4cc26b"), 0.0],
 	[Color("#4a3426"), Color("#2a2030"), Color("#5aa8ff"), 0.9],
 	[Color("#2e2340"), Color("#1c1428"), Color("#b06bff"), 1.5],
-	[Color("#e8b84a"), Color("#8a4a1a"), Color("#ff9a2e"), 2.2],
+	[Color("#f4efe4"), Color("#7a4a22"), Color("#ffc94a"), 2.0],   # Efsanevi: Kartal Kanadı (beyaz-altın)
 ]
 
 
@@ -76,7 +76,9 @@ static func build(r: int, lvl := 1) -> Node3D:
 	var glow: float = float(lk[3]) * (0.6 + clampf(lvl / 60.0, 0.0, 1.0))
 	var root := Node3D.new()
 	var L := 1.45
-	var body := _mat(lk[0], glow * 0.35 if r == 4 else 0.0)
+	if r == 4:
+		glow = minf(glow, 1.3)   # beyaz yay fazla parlarsa bembeyaz görünür
+	var body := _mat(lk[0])
 	var trim := _mat(lk[2], glow)
 	var n := 14
 	for i in n:
@@ -98,20 +100,16 @@ static func build(r: int, lvl := 1) -> Node3D:
 			var sgn := signf(tp.y)
 			var blade := _seg(root, tp, tp + Vector3(0, 0.16 * sgn, 0.1), 0.03, 0.0, trim)
 			blade.scale = Vector3(1, 1, 0.5)
-	# taş / mücevher
-	if r >= 2:
+	# taş / mücevher (Efsanevide yerine kartal başı gelir)
+	if r >= 2 and r < 4:
 		_ball(root, Vector3(0, 0.0, -0.2 * L - 0.06), 0.045 + 0.01 * r, trim)
 	# Destansı: gövde boyunca parlayan rün noktaları
 	if r >= 3:
 		for t in [-0.6, -0.35, 0.35, 0.6]:
 			_ball(root, _curve(t, L) + Vector3(0, 0, -0.035), 0.018, trim)
-	# Efsanevi (Anka): uçlarda alev kanatları
+	# Efsanevi (Kartal Kanadı): kollar açılmış kartal kanadı gibi tüylü, ortada kartal başı
 	if r == 4:
-		for tp in tips:
-			var sgn2 := signf(tp.y)
-			for k in 3:
-				var f := _seg(root, tp, tp + Vector3(0, (0.12 + k * 0.05) * sgn2, -0.08 - k * 0.07), 0.025, 0.0, _mat(Color("#ff6a1a").lerp(Color("#ffd35a"), k * 0.4), glow))
-				f.scale = Vector3(1.6, 1, 0.4)
+		_eagle(root, L, glow)
 	# kiriş (ip)
 	var sm := _mat(Color("#f4efe0") if r < 3 else lk[2], glow * 0.6 if r >= 3 else 0.0)
 	_seg(root, tips[0], tips[1], 0.008, 0.008, sm)
@@ -126,6 +124,37 @@ static func build(r: int, lvl := 1) -> Node3D:
 	for c in root.get_children():
 		(c as Node3D).position.z += 0.2 * L
 	return root
+
+
+## Kartal kanatları ve başı: her kolda dışa açılan tüy sırası, sapın önünde altın gözlü kartal başı.
+static func _eagle(root: Node3D, L: float, glow: float) -> void:
+	var white := _mat(Color("#fbf8f0"))
+	var cream := _mat(Color("#e9dcc0"))
+	var gold := _mat(Color("#ffc94a"), glow * 0.6)
+	for sgn in [-1.0, 1.0]:
+		var n := 8
+		for k in n:
+			var t: float = sgn * (0.2 + 0.1 * k)
+			var p := _curve(t, L)
+			var ln := 0.3 - 0.022 * k
+			var dir := Vector3(0, sgn * (0.55 + 0.12 * k), -1.0).normalized()
+			var m: StandardMaterial3D = white if k % 2 == 0 else cream
+			var f := _seg(root, p, p + dir * ln, 0.075, 0.03, m)
+			f.scale = Vector3(0.35, 1, 1.0)   # yassı, yaya dik değil yan yana dizilen tüy
+			var tip := _seg(root, p + dir * ln * 0.8, p + dir * ln * 1.05, 0.032, 0.0, gold)
+			tip.scale = Vector3(0.35, 1, 1.0)
+	# kartal başı
+	var hz := -0.2 * L - 0.1
+	var head := _ball(root, Vector3(0, 0.04, hz), 0.085, white)
+	head.scale = Vector3(0.9, 1.0, 1.15)
+	var beak := _seg(root, Vector3(0, 0.03, hz - 0.07), Vector3(0, -0.02, hz - 0.17), 0.035, 0.0, _mat(Color("#e8a21a")))
+	beak.scale = Vector3(0.8, 1, 1)
+	for sx in [-1.0, 1.0]:   # parlayan altın gözler
+		_ball(root, Vector3(sx * 0.055, 0.07, hz - 0.04), 0.022, _mat(Color("#ffb020"), glow * 1.4))
+	# boyun tüyleri sapın üstüne iner
+	for k in 3:
+		var nk := _seg(root, Vector3(0, 0.0 - k * 0.05, hz + 0.02), Vector3(0, -0.08 - k * 0.05, hz + 0.06), 0.04, 0.01, cream if k % 2 else white)
+		nk.scale = Vector3(1.6, 1, 0.5)
 
 
 ## Sırttaki ok kılıfı.
