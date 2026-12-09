@@ -208,9 +208,15 @@ func wing_bonus(k: String) -> float:
 	return float(Wings.STAGES[wing].get(k, 0)) if wing > 0 and wing < Wings.STAGES.size() else 0.0
 
 
+## Eşyayı giymek için gereken seviye: eşyanın kendi seviyesi (GM'de şart yok).
+func can_wear(it: Dictionary) -> bool:
+	return gm or level >= int(it.get("lvl", 1))
+
 ## Çantadaki eşyayı giyer; o bölmede eşya varsa çantaya geri koyar.
 func equip(i: int) -> void:
 	var it: Dictionary = bag[i]
+	if not can_wear(it):
+		return
 	var old = gear.get(it["slot"])
 	gear[it["slot"]] = it
 	bag.remove_at(i)

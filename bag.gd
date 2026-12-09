@@ -211,6 +211,7 @@ func open() -> void:
 
 
 func refresh() -> void:
+	ItemSlot.hero_level = 999 if hero.gm else hero.level
 	name_lbl.text = "%s  ·  %s  ·  Sv. %d" % [hero.hero_name, hero.cdata()["name"], hero.level]
 	var fp := hero.free_points()
 	free_lbl.text = "Dağıtılacak puan: %d" % fp if fp > 0 else "Her seviyede +%d puan" % Classes.POINTS_PER_LEVEL
@@ -300,6 +301,12 @@ func _show_detail(it: Dictionary, cmp, equipped: bool) -> void:
 		t += "[color=#9aa3ad]Bu bölmede şu an eşya yok[/color]"
 	d_body.text = t
 	d_equip.text = "Çıkar" if equipped else "Giy"
+	var locked := not equipped and not hero.can_wear(it)
+	d_equip.disabled = locked
+	if locked:
+		d_equip.text = "Sv.%d gerekli" % int(it["lvl"])
+		t = "[color=#ff6b6b]Bu eşyayı giymek için en az Sv.%d olmalısın.[/color]\n" % int(it["lvl"]) + t
+		d_body.text = t
 	d_drop.visible = not equipped
 	d_drop.text = "At"
 	drop_armed = false

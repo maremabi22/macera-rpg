@@ -227,3 +227,4 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Yaratıklar: Buz Kurdu, Kar Trolü, Buz Ruhu, Yeti. 7 kamp.
 - Buz Mağarası (Sv.25+, zindan): sonunda Buz Devi boss'u (buz çemberleri ve yer sarsıntısı).
 - Dağ Rehberi NPC'si: 7 görevlik hikâye zinciri; ödül Buz Devi'nin Kalbi (efsanevi kolye).
+- Eşyalara seviye şartı: eşya ancak kendi seviyesine gelince giyilir (GM hariç). Çantada giyilemeyen eşya kırmızı çerçeveli.

@@ -9,6 +9,7 @@ var hint := ""        # boş giyim bölmesinde soluk gösterilecek simge
 var slot_key := ""
 var idx := -1
 var is_equip := false
+static var hero_level := 999   # çantada giyilemeyen eşyaları kırmızı göstermek için
 
 
 func _init(sz: float = 76.0) -> void:
@@ -139,7 +140,17 @@ func _draw() -> void:
 		pill.bg_color = Color(0, 0, 0, 0.55)
 		pill.set_corner_radius_all(7)
 		draw_style_box(pill, Rect2(Vector2(size.x - w - 11, size.y - 21), Vector2(w + 8, 16)))
-		draw_string(f, Vector2(size.x - w - 7, size.y - 8), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, light)
+		var too_high := not is_equip and int(item["lvl"]) > hero_level
+		if too_high:
+			pill.bg_color = Color(0.55, 0.05, 0.05, 0.85)
+			draw_style_box(pill, Rect2(Vector2(size.x - w - 11, size.y - 21), Vector2(w + 8, 16)))
+			var ov := StyleBoxFlat.new()
+			ov.bg_color = Color(0.6, 0, 0, 0.22)
+			ov.border_color = Color(1, 0.25, 0.25, 0.9)
+			ov.set_border_width_all(2)
+			ov.set_corner_radius_all(12)
+			draw_style_box(ov, Rect2(Vector2.ZERO, size))
+		draw_string(f, Vector2(size.x - w - 7, size.y - 8), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#ffb0b0") if too_high else light)
 		var pl := int(item.get("plus", 0))
 		if pl > 0:
 			var pt := "+%d" % pl
