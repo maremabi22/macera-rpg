@@ -9,7 +9,7 @@ const LOOK := [
 	[Color("#6b3f22"), Color("#3f2a18"), Color("#4cc26b"), 0.0],
 	[Color("#4a3426"), Color("#2a2030"), Color("#5aa8ff"), 0.9],
 	[Color("#2e2340"), Color("#1c1428"), Color("#b06bff"), 1.5],
-	[Color("#f4efe4"), Color("#7a4a22"), Color("#ffc94a"), 2.0],   # Efsanevi: Kartal Kanadı (beyaz-altın)
+	[Color("#5a4428"), Color("#3a2a1a"), Color("#ff2a5f"), 2.0],   # Efsanevi: Kartal Kanadı (bronz gövde, neon pembe zar kanatlar)
 ]
 
 
@@ -77,7 +77,7 @@ static func build(r: int, lvl := 1) -> Node3D:
 	var root := Node3D.new()
 	var L := 1.45
 	if r == 4:
-		glow = minf(glow, 1.3)   # beyaz yay fazla parlarsa bembeyaz görünür
+		glow = minf(glow, 1.3)   # fazla parlarsa renk beyaza kaçar
 	var body := _mat(lk[0])
 	var trim := _mat(lk[2], glow)
 	var n := 14
@@ -126,35 +126,73 @@ static func build(r: int, lvl := 1) -> Node3D:
 	return root
 
 
-## Kartal kanatları ve başı: her kolda dışa açılan tüy sırası, sapın önünde altın gözlü kartal başı.
+## Efsanevi yay: kolların dış tarafında yarasa/ejder kanadı gibi zar kanatlar.
+## Kanat zarı neon pembe (biraz kırmızıya kaçan), çerçeve ve kaburgalar koyu bronz, sapta parlayan göz taşı.
 static func _eagle(root: Node3D, L: float, glow: float) -> void:
-	var white := _mat(Color("#fbf8f0"))
-	var cream := _mat(Color("#e9dcc0"))
-	var gold := _mat(Color("#ffc94a"), glow * 0.6)
+	var bronze := _mat(Color("#6e5634"))
+	bronze.metallic = 0.6
+	bronze.roughness = 0.4
+	var hot := Color("#e0103f")     # neon pembe, kırmızıya kaçan
+	var deep := Color("#4a0418")
+	var zm := StandardMaterial3D.new()
+	zm.vertex_color_use_as_albedo = true
+	zm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	zm.emission_enabled = true
+	zm.emission = Color("#ff1f5a")
+	zm.emission_energy_multiplier = 0.25 + glow * 0.3
+	zm.roughness = 0.5
 	for sgn in [-1.0, 1.0]:
-		var n := 8
-		for k in n:
-			var t: float = sgn * (0.2 + 0.1 * k)
-			var p := _curve(t, L)
-			var ln := 0.3 - 0.022 * k
-			var dir := Vector3(0, sgn * (0.55 + 0.12 * k), -1.0).normalized()
-			var m: StandardMaterial3D = white if k % 2 == 0 else cream
-			var f := _seg(root, p, p + dir * ln, 0.075, 0.03, m)
-			f.scale = Vector3(0.35, 1, 1.0)   # yassı, yaya dik değil yan yana dizilen tüy
-			var tip := _seg(root, p + dir * ln * 0.8, p + dir * ln * 1.05, 0.032, 0.0, gold)
-			tip.scale = Vector3(0.35, 1, 1.0)
-	# kartal başı
-	var hz := -0.2 * L - 0.1
-	var head := _ball(root, Vector3(0, 0.04, hz), 0.085, white)
-	head.scale = Vector3(0.9, 1.0, 1.15)
-	var beak := _seg(root, Vector3(0, 0.03, hz - 0.07), Vector3(0, -0.02, hz - 0.17), 0.035, 0.0, _mat(Color("#e8a21a")))
-	beak.scale = Vector3(0.8, 1, 1)
-	for sx in [-1.0, 1.0]:   # parlayan altın gözler
-		_ball(root, Vector3(sx * 0.055, 0.07, hz - 0.04), 0.022, _mat(Color("#ffb020"), glow * 1.4))
-	# boyun tüyleri sapın üstüne iner
-	for k in 3:
-		var nk := _seg(root, Vector3(0, 0.0 - k * 0.05, hz + 0.02), Vector3(0, -0.08 - k * 0.05, hz + 0.06), 0.04, 0.01, cream if k % 2 else white)
-		nk.scale = Vector3(1.6, 1, 0.5)
+		# büyük kanat: kol boyunca, dışa (-Z) ve uca doğru açılır; kenarı dişli
+		_wing(root, L, sgn, 0.12, 0.98, 0.5, 4, zm, bronze, hot, deep)
+		# sapın yanında küçük kanat
+		_wing(root, L, sgn, 0.04, 0.34, 0.22, 2, zm, bronze, hot, deep)
+	# sapta parlayan göz taşı
+	var hz := -0.2 * L - 0.07
+	var eye := _ball(root, Vector3(0, 0, hz), 0.05, _mat(Color("#ff1f5a"), 1.2 + glow))
+	eye.scale = Vector3(0.7, 1.3, 0.7)
+	var fr := _seg(root, Vector3(0, -0.09, hz + 0.02), Vector3(0, 0.09, hz + 0.02), 0.03, 0.03, bronze)
+	fr.scale = Vector3(1.6, 1, 0.6)
+	for sy in [-1.0, 1.0]:   # gözün üstünde/altında bronz diken
+		_seg(root, Vector3(0, sy * 0.08, hz), Vector3(0, sy * 0.2, hz - 0.08), 0.022, 0.0, bronze)
+
+
+## Tek kanat zarı. t0..t1: kolun hangi kısmında, w: genişlik, n: diş sayısı.
+static func _wing(root: Node3D, L: float, sgn: float, t0: float, t1: float, w: float, n: int,
+		zm: Material, bronze: Material, hot: Color, deep: Color) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := n * 2
+	var inner: Array[Vector3] = []
+	var outer: Array[Vector3] = []
+	for k in steps + 1:
+		var u := float(k) / steps
+		var t := sgn * lerpf(t0, t1, u)
+		var p := _curve(t, L) + Vector3(0, 0, -0.03)
+		var prof := sin(u * PI) * (0.55 + 0.45 * u)        # uca doğru genişler, uçta kapanır
+		var spike := 1.0 if k % 2 == 1 else 0.5             # dişli kenar
+		var o := p + Vector3(0, sgn * (0.06 + 0.2 * u) * (1.0 if k % 2 == 1 else 0.6), -w * prof * spike)
+		inner.append(p)
+		outer.append(o)
+	for k in steps:
+		var a: Vector3 = inner[k]
+		var b: Vector3 = inner[k + 1]
+		var c: Vector3 = outer[k + 1]
+		var d: Vector3 = outer[k]
+		for tri in [[a, b, c], [a, c, d]]:
+			for v in tri:
+				var vv: Vector3 = v
+				st.set_color(deep if (vv == a or vv == b) else hot)
+				st.add_vertex(vv)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = zm
+	root.add_child(mi)
+	# bronz kaburgalar (dişlere giden kemikler) ve kenar çerçevesi
+	for k in range(1, steps + 1, 2):
+		_seg(root, inner[k], outer[k], 0.014, 0.006, bronze)
+	for k in steps:
+		_seg(root, outer[k], outer[k + 1], 0.009, 0.009, bronze)
 
 
 ## Sırttaki ok kılıfı.

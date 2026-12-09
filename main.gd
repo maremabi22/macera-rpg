@@ -2738,7 +2738,7 @@ func _hit_monster(m: Monster, mult: float, force_crit := false) -> void:
 	if fx_id != "":   # yetenek puanı: her puan %8 daha güçlü
 		mult *= 1.0 + Classes.SKILL_PWR * hero.skill_rank(str({"trap": "leap"}.get(fx_id, fx_id)))
 	if hero.stealth_t > 0.0:
-		fx_id = "shadow"
+		fx_id = "ambush"
 		# gölgeden saldırı: 3 kat hasar, kesin kritik
 		mult *= 3.0
 		crit = true

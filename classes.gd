@@ -41,7 +41,7 @@ const DATA := {
 		"name": "Suikastçı", "col": Color("#4fd1a0"),
 		"desc": "İki hançerle çok hızlı vurur. Kritik vuruşları güçlü.",
 		"main": "cev", "base": {"guc": 5, "cev": 10, "zeka": 2, "day": 4}, "grow": {"cev": 1.5},
-		"ranged": false, "atk_cd": 0.36, "swing": 0.24, "hit_mult": 0.65, "reach": 1.9,
+		"ranged": false, "atk_cd": 0.6, "swing": 0.34, "hit_mult": 1.05, "reach": 1.9,
 		"skills": [
 			{"id": "shadow", "name": "Gölge Adımı", "lvl": 3, "mana": 15.0, "cd": 5.0},
 			{"id": "knives", "name": "Bıçak Yelpazesi", "lvl": 6, "mana": 18.0, "cd": 6.0},

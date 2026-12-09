@@ -441,9 +441,17 @@ static func impact(root: Node, pos: Vector3, id: String, k := 1.0) -> void:
 			slash(root, pos, Color("#b48cff"), 2.6 * s, -PI / 4.0 + a * 0.2, 0.3)
 			smoke(root, pos, Color("#2a1a40"), 10, 0.4)
 			sparks(root, pos, Color("#9a6cff"), 12, 5.0, 0.25, 0.5, -3.0, 120.0)
-		"knives":
-			slash(root, pos, Color("#e6ecf5"), 1.6 * s, a)
-			sparks(root, pos, Color("#ffffff"), 6, 5.0, 0.18, 0.3, -6.0, 90.0)
+			nova(root, pos, Color("#4a2a80"), 0.9 * s, 0.3)   # Gölge Adımı: koyu mor dalga
+		"knives":   # Bıçak Yelpazesi: gümüş çoklu küçük kesik + metal kıvılcımı
+			for j in 3:
+				slash(root, pos + Vector3(randf_range(-0.25, 0.25), randf_range(-0.2, 0.3), 0), Color("#e6ecf5"), 1.4 * s, a + j * 1.05, 0.28)
+			sparks(root, pos, Color("#fff4c8"), 14, 7.0, 0.12, 0.25, -12.0, 140.0)
+		"ambush":   # Gölge Pelerini pusu vuruşu (3 kat): kızıl çift kesik + kırmızı şok dalgası
+			slash(root, pos, Color("#ff2a3a"), 3.0 * s, PI / 3.0 + a * 0.2, 0.35)
+			slash(root, pos + Vector3(0, 0.15, 0), Color("#ff6a4a"), 3.0 * s, PI / 3.0 + 0.35 + a * 0.2, 0.35)
+			nova(root, pos, Color("#d0102a"), 1.2 * s, 0.35)
+			sparks(root, pos, Color("#ff4040"), 18, 7.0, 0.22, 0.45, -6.0, 150.0)
+			smoke(root, pos, Color("#300810"), 10, 0.5)
 		"pierce":
 			slash(root, pos, Color("#7fe0ff"), 2.6 * s, a * 0.2, 0.25)
 			sparks(root, pos, Color("#bff0ff"), 12, 6.0, 0.22, 0.4, -4.0, 60.0)
