@@ -93,7 +93,7 @@ static func fresh() -> Dictionary:
 ## Evdeki sandık: her sandık 20 eşya alır; fazlası Tüccar'dan alınır.
 const CHEST_SLOTS := 20
 const CHEST_MAX := 5
-const CHEST_PRICE := 3000
+const CHEST_PRICE := 500
 # ev: içine girilebilen kulübe (yerel ölçüler: genişlik x, derinlik z; kapı +z yüzünde)
 const HOUSE_W := 9.0
 const HOUSE_D := 7.0

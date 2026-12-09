@@ -216,4 +216,4 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Suikastçı skill vuruş efektleri ayrıldı: Gölge Adımı mor X + koyu dalga, Bıçak Yelpazesi gümüş çoklu kesik + metal kıvılcım, Gölge Pelerini pusu vuruşu kızıl çift kesik + kırmızı şok dalgası.
 - Kuyular kaldırıldı (köy meydanı ve ada). Adadaki "Su lazım" görevi çıkarıldı; eski kayıtlar otomatik düzeltilir.
 - Ada evi baştan yapıldı: içine girilebilir (kapı boşluğu, duvar çarpışması), içeride yatak, masa, raf, halı ve fener; içerideyken çatı ve ön duvar gizlenir.
-- Sandık: ev içinde arka duvar boyunca durur, her biri 20 eşya alır. Dokununca eşya çantadan sandığa / sandıktan çantaya taşınır. Ek sandık Tüccar'dan 3000 altın (en fazla 5). Sandıklar sadece evin içinde.
+- Sandık: ev içinde arka duvar boyunca durur, her biri 20 eşya alır. Dokununca eşya çantadan sandığa / sandıktan çantaya taşınır. Ek sandık Tüccar'dan 500 altın (en fazla 5). Sandıklar sadece evin içinde.
