@@ -358,8 +358,17 @@ static func clean_item(d) -> Dictionary:
 	for k in d["stats"]:
 		if Items.STAT_ORDER.has(str(k)):
 			st[str(k)] = clampi(int(d["stats"][k]), 0, 999999)
-	return {"slot": str(d["slot"]), "name": str(d.get("name", "")).left(40), "rarity": clampi(int(d.get("rarity", 0)), 0, 4),
+	var out := {"slot": str(d["slot"]), "name": str(d.get("name", "")).left(40), "rarity": clampi(int(d.get("rarity", 0)), 0, 4),
 		"lvl": clampi(int(d.get("lvl", 1)), 1, 100), "stats": st}
+	if d.get("base") is Dictionary and int(d.get("plus", 0)) > 0:
+		var bs := {}
+		for k in d["base"]:
+			if Items.STAT_ORDER.has(str(k)):
+				bs[str(k)] = clampi(int(d["base"][k]), 0, 999999)
+		out["base"] = bs
+		out["bname"] = str(d.get("bname", "")).left(40)
+		Items.set_plus(out, int(d["plus"]))   # artılı özellikler tabandan yeniden hesaplanır
+	return out
 
 
 func _market_err(r: Dictionary) -> String:

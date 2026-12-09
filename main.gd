@@ -42,6 +42,10 @@ var merchants: Array = []    # tüccarların yerleri (Vector3)
 var markets: Array = []      # pazar tezgâhlarının yerleri (Vector3)
 var npc_models: Array = []   # NPC modelleri (oyuncuya dönerler)
 var market_ui: MarketUI
+var upgrade_ui: UpgradeUI
+var orbs: Array = []         # büyülü kürelerin yerleri (Vector3)
+var runcus: Array = []       # Rün Ustası (kağıt satıcısı) yerleri
+var orb_nodes: Array = []
 var shop_ui: ShopUI
 var shop_btn: Button
 var stock: Array = []
@@ -159,6 +163,10 @@ func _ready() -> void:
 	market_ui.game = self
 	ui.add_child(market_ui)
 	market_ui.hide()
+	upgrade_ui = UpgradeUI.new()
+	upgrade_ui.game = self
+	ui.add_child(upgrade_ui)
+	upgrade_ui.hide()
 	shop_btn = _btn("Dükkân", Color("#e8a91c"))
 	shop_btn.anchor_left = 0.5
 	shop_btn.anchor_right = 0.5
@@ -169,7 +177,7 @@ func _ready() -> void:
 	shop_btn.offset_top = -190
 	shop_btn.offset_bottom = -120
 	shop_btn.add_theme_font_size_override("font_size", 28)
-	shop_btn.pressed.connect(func(): open_market() if near_market() else open_shop())
+	shop_btn.pressed.connect(_station_pressed)
 	ui.add_child(shop_btn)
 	shop_btn.hide()
 	sound_btn = _btn("⚙", Color("#3a4f7a"))
@@ -401,6 +409,9 @@ func _load_zone(z: String) -> void:
 	grass_nodes.clear()
 	merchants.clear()
 	markets.clear()
+	orbs.clear()
+	runcus.clear()
+	orb_nodes.clear()
 	npc_models.clear()
 	npcs.clear()
 	walk.clear()
@@ -638,6 +649,9 @@ func _build_cayir() -> void:
 	markets.append(Vector3(-6.5, 0, 4.5))
 	_npc("muhtar", Vector3(4.5, 0, -8.0), -0.5)
 	_npc("usta", Vector3(7.5, 0, 2.0), -1.9)
+	_magic_orb(Vector3(6.2, 0, 6.4))
+	_npc("runcu", Vector3(3.9, 0, 8.4), atan2(-3.9, -8.4))
+	runcus.append(Vector3(3.9, 0, 8.4))
 	_gate(Vector3(sin(north), 0, cos(north)) * 112.0, north, "orman")
 	_gate(Vector3(sin(east), 0, cos(east)) * 58.0, east, "magara", "cave")
 	_build_nature()
@@ -1207,7 +1221,7 @@ func _npc_prims(id: String, g: Node3D) -> void:
 
 func near_npc() -> String:
 	for n in npcs:
-		if n["id"] == "pazarci":
+		if n["id"] == "pazarci" or n["id"] == "runcu":
 			continue   # Pazarcı'ya "Pazar" butonuyla gidilir
 		var p: Vector3 = n["pos"]
 		if Vector2(hero.position.x - p.x, hero.position.z - p.z).length() < 3.0:
@@ -1555,6 +1569,129 @@ func close_market() -> void:
 	bag_btn.show()
 	update_bag_btn()
 	_save()
+
+
+const STATIONS := {"pazar": ["Pazar", Color("#3a7cc4")], "kure": ["Artı Bas", Color("#8a4cff")],
+	"runcu": ["Kağıt Al", Color("#2f8f8a")], "dukkan": ["Dükkân", Color("#e8a91c")]}
+
+func _near_any(arr: Array, r: float) -> bool:
+	for mp in arr:
+		if Vector2(hero.position.x - mp.x, hero.position.z - mp.z).length() < r:
+			return true
+	return false
+
+
+## Yakındaki etkileşim noktası: pazar, büyülü küre, rün ustası ya da dükkân.
+func near_station() -> String:
+	if near_market():
+		return "pazar"
+	if _near_any(orbs, 3.0):
+		return "kure"
+	if _near_any(runcus, 3.0):
+		return "runcu"
+	if near_merchant():
+		return "dukkan"
+	return ""
+
+
+func _station_pressed() -> void:
+	match near_station():
+		"pazar":
+			open_market()
+		"kure":
+			open_upgrade("up")
+		"runcu":
+			open_upgrade("buy")
+		"dukkan":
+			open_shop()
+
+
+func open_upgrade(tab: String) -> void:
+	if dead or not playing or ui_open:
+		return
+	ui_open = true
+	_freeze_input()
+	bag_btn.hide()
+	shop_btn.hide()
+	upgrade_ui.open(tab)
+
+
+func close_upgrade() -> void:
+	ui_open = false
+	upgrade_ui.hide()
+	bag_btn.show()
+	update_bag_btn()
+	_save()
+
+
+func _cyl(top: float, bot: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bot
+	c.height = h
+	c.radial_segments = 24
+	return c
+
+
+## Büyülü küre: taş sehpa üstünde parlayan, etrafında halkalar dönen mor küre.
+func _magic_orb(pos: Vector3) -> void:
+	var g := Node3D.new()
+	g.position = pos
+	world.add_child(g)
+	var stone := Color("#5a5068")
+	_inst(_cyl(0.75, 0.9, 0.25), stone, Vector3(0, 0.125, 0), g)
+	_inst(_cyl(0.32, 0.42, 0.9), stone, Vector3(0, 0.7, 0), g)
+	_inst(_cyl(0.6, 0.38, 0.22), stone, Vector3(0, 1.25, 0), g)
+	var sph := SphereMesh.new()
+	sph.radius = 0.55
+	sph.height = 1.1
+	var om := StandardMaterial3D.new()
+	om.albedo_color = Color(0.45, 0.25, 0.95, 0.85)
+	om.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	om.emission_enabled = true
+	om.emission = Color(0.6, 0.35, 1.0)
+	om.emission_energy_multiplier = 1.6
+	om.roughness = 0.1
+	var ball := MeshInstance3D.new()
+	ball.mesh = sph
+	ball.material_override = om
+	ball.position = Vector3(0, 1.95, 0)
+	g.add_child(ball)
+	var spin := Node3D.new()
+	spin.position = ball.position
+	g.add_child(spin)
+	orb_nodes.append(spin)
+	for j in 2:
+		var tor := TorusMesh.new()
+		tor.inner_radius = 0.78 + j * 0.16
+		tor.outer_radius = 0.83 + j * 0.16
+		var ring := MeshInstance3D.new()
+		ring.mesh = tor
+		var rm := StandardMaterial3D.new()
+		rm.albedo_color = Color("#ffd98a")
+		rm.emission_enabled = true
+		rm.emission = Color("#ffcf6a")
+		rm.emission_energy_multiplier = 1.2
+		ring.material_override = rm
+		ring.rotation = Vector3(0.5 + j * 0.9, 0, 0.3 - j * 0.6)
+		spin.add_child(ring)
+	var lt := OmniLight3D.new()
+	lt.light_color = Color(0.65, 0.45, 1.0)
+	lt.light_energy = 1.6
+	lt.omni_range = 6.0
+	lt.position = Vector3(0, 2.0, 0)
+	g.add_child(lt)
+	var lbl := Label3D.new()
+	lbl.text = "Büyülü Küre"
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 56
+	lbl.outline_size = 14
+	lbl.pixel_size = 0.0075
+	lbl.modulate = Color("#c9a6ff")
+	lbl.position = Vector3(0, 3.1, 0)
+	g.add_child(lbl)
+	_add_obstacle(Vector2(pos.x, pos.z), 0.9)
+	orbs.append(pos)
 
 
 func near_merchant() -> bool:
@@ -2414,11 +2551,13 @@ func _process(dt: float) -> void:
 	potion_cd = maxf(0.0, potion_cd - dt)
 	for npm in npc_models:
 		npm.tick(dt, hero.position)
-	var nm := near_market()
-	shop_btn.visible = not dead and (nm or near_merchant())
-	if shop_btn.visible and shop_btn.text != ("Pazar" if nm else "Dükkân"):
-		shop_btn.text = "Pazar" if nm else "Dükkân"
-		_paint_btn(shop_btn, Color("#3a7cc4") if nm else Color("#e8a91c"))
+	for o in orb_nodes:
+		o.rotation.y += dt * 0.8
+	var st := near_station()
+	shop_btn.visible = not dead and st != ""
+	if shop_btn.visible and shop_btn.text != STATIONS[st][0]:
+		shop_btn.text = STATIONS[st][0]
+		_paint_btn(shop_btn, STATIONS[st][1])
 	talk_btn.visible = not dead and not shop_btn.visible and near_npc() != ""
 	var act: Array = island.action(hero.position) if zone == "ada" and not dead and not shop_btn.visible and not talk_btn.visible else []
 	act_btn.visible = not act.is_empty()

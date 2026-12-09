@@ -69,3 +69,9 @@ func _draw() -> void:
 		var t := "Sv.%d" % int(item["lvl"])
 		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		draw_string(f, Vector2(size.x - w - 6, size.y - 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.85))
+		var pl := int(item.get("plus", 0))
+		if pl > 0:
+			var pt := "+%d" % pl
+			var pc := Color("#ffd23f") if pl < 7 else Color("#ff7ad9")
+			draw_string(f, Vector2(6, 19), pt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0, 0, 0, 0.8))
+			draw_string(f, Vector2(5, 18), pt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, pc)

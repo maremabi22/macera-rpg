@@ -47,14 +47,56 @@ static func roll(lvl: int, elite: bool) -> Dictionary:
 		if pick <= 0.0:
 			r = i
 			break
-	return make(SLOTS.pick_random(), lvl, r)
+	var it := make(SLOTS.pick_random(), lvl, r)
+	set_plus(it, 1 + rand_plus([40, 28, 18, 9, 5]))   # yaratıktan +1..+5
+	return it
 
 
 const RARITY_VALUE := [1.0, 2.5, 6.0, 15.0, 40.0]
 
 ## Eşyanın dükkâna satış fiyatı.
 static func sell_price(it: Dictionary) -> int:
-	return int((4.0 + float(it["lvl"]) * 2.0) * RARITY_VALUE[clampi(int(it["rarity"]), 0, 4)])
+	var pl := int(it.get("plus", 0))
+	return int((4.0 + float(it["lvl"]) * 2.0) * RARITY_VALUE[clampi(int(it["rarity"]), 0, 4)] * (1.0 + 0.25 * pl + 0.1 * pl * pl))
+
+
+# ---------- Artı basma (yükseltme) ----------
+const PLUS_MAX := 9
+## +N olmak için başarı şansı (%). +4'e kadar kesin; sonrası büyülü küreye kalmış.
+const PLUS_CHANCE := {1: 100, 2: 100, 3: 100, 4: 100, 5: 70, 6: 50, 7: 20, 8: 10, 9: 5}
+const PLUS_STEP := 0.10   # her artı özellikleri %10 yükseltir
+## Kağıt fiyatları (eşya kalitesine göre): Sıradan, Sağlam, Nadir, Destansı, Efsanevi
+const SCROLL_PRICE := [100, 400, 1200, 3000, 8000]
+const SCROLL_NAMES := ["Sıradan Artı Kağıdı", "Sağlam Artı Kağıdı", "Nadir Artı Kağıdı", "Destansı Artı Kağıdı", "Efsanevi Artı Kağıdı"]
+
+static func scroll_key(r: int) -> String:
+	return "kagit_%d" % clampi(r, 0, 4)
+
+## Eşyanın artısını ayarlar: özellikleri ve adı buna göre yeniden hesaplanır.
+static func set_plus(it: Dictionary, p: int) -> void:
+	p = clampi(p, 0, PLUS_MAX)
+	if not it.has("base"):
+		it["base"] = (it["stats"] as Dictionary).duplicate()
+	if not it.has("bname"):
+		it["bname"] = str(it["name"])
+	var st := {}
+	for k in it["base"]:
+		st[k] = maxi(1, roundi(float(it["base"][k]) * (1.0 + PLUS_STEP * p)))
+	it["stats"] = st
+	it["plus"] = p
+	it["name"] = ("+%d " % p if p > 0 else "") + str(it["bname"])
+
+## Ağırlıklı rastgele artı (ağırlıklar 0'dan başlar).
+static func rand_plus(w: Array) -> int:
+	var total := 0.0
+	for x in w:
+		total += float(x)
+	var pick := randf() * total
+	for i in w.size():
+		pick -= float(w[i])
+		if pick <= 0.0:
+			return i
+	return 0
 
 ## Dükkândan alış fiyatı (satışın 4 katı).
 static func buy_price(it: Dictionary) -> int:
@@ -64,14 +106,18 @@ static func buy_price(it: Dictionary) -> int:
 static func roll_shop(lvl: int) -> Dictionary:
 	var x := randf() * 100.0
 	var r := 0 if x < 50.0 else (1 if x < 85.0 else 2)   # Sıradan, Sağlam, bazen Nadir
-	return make(SLOTS.pick_random(), lvl, r)
+	var it := make(SLOTS.pick_random(), lvl, r)
+	set_plus(it, rand_plus([35, 25, 18, 12, 7, 3]))   # tüccarda en fazla +5
+	return it
 
 
 ## Boss ödülü: en az Nadir.
 static func roll_boss(lvl: int) -> Dictionary:
 	var x := randf() * 100.0
 	var r := 2 if x < 45.0 else (3 if x < 85.0 else 4)
-	return make(SLOTS.pick_random(), lvl, r)
+	var it := make(SLOTS.pick_random(), lvl, r)
+	set_plus(it, 1 + rand_plus([30, 28, 20, 14, 8]))
+	return it
 
 
 static func make(slot: String, lvl: int, r: int) -> Dictionary:

@@ -197,3 +197,9 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Suikastçı'nın ikinci yolu Okçu: koddan çizilen yay (kaliteyle süslenir, Destansı/Efsanevi parlar, eşya seviyesi yükseldikçe parlama artar), sırtta ok kılıfı, gerçek oklar.
 - Okçu yetenekleri: Delici Ok (Sv.3), Geri Sıçrama + tuzak (Sv.6), Ok Yağmuru (Sv.10).
 - Skill sayfası (skill_ui.gd): Sv.3'ten itibaren her seviye 1 yetenek puanı; her puan %8 güç, %3 kısa bekleme (en fazla 10). Suikastçı yolunu burada seçer; yol değişince puanlar geri verilir.
+
+## v3.6 – Artı basma (eşya yükseltme)
+- Kalede Büyülü Küre (taş sehpa üstünde) ve yanında kağıt satan Rün Ustası.
+- Eşyalar +0..+9; her artı özellikleri %10 artırır. Yaratıktan düşen eşyalar +1..+5, tüccarınkiler +0..+5.
+- Başarı: +1..+4 %100, +5 %70, +6 %50, +7 %20, +8 %10, +9 %5. Tutmazsa eşya yanar.
+- Kağıt eşyanın kalitesine göre: Sıradan 100, Sağlam 400, Nadir 1200, Destansı 3000, Efsanevi 8000 altın.

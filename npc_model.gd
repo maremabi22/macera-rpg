@@ -12,6 +12,7 @@ const SPEC := {
 	"kayikci": {"base": "Barbarian", "tex": "npc_kayikci", "show": [], "extra": "straw_hat"},
 	"ustabasi": {"base": "Barbarian", "tex": "npc_ustabasi", "show": ["1H_Axe"], "extra": "hard_hat"},
 	"pazarci": {"base": "Rogue", "tex": "npc_pazarci", "show": ["Rogue_Cape"], "extra": "turban"},
+	"runcu": {"base": "Mage", "tex": "npc_runcu", "show": ["Mage_Hat", "1H_Wand", "Mage_Cape"], "extra": ""},
 }
 
 var rig: Node3D
