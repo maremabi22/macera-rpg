@@ -7,6 +7,7 @@ var power_btns := {}       # güç adı → düğme
 var mob_lbl: Label
 var mob_i := 0
 var info: Label
+var look_btn: Button
 const MOBS := ["sumuk", "tavsan", "mantar", "kaplumbaga", "kurt", "orumcek", "zmantar", "kral_sumuk", "kralice"]
 const POWERS := [["gm_god", "Ölümsüzlük"], ["gm_oneshot", "Tek vuruş"], ["gm_fast", "Hızlı koşu"], ["fly", "Uçuş"]]
 const PURPLE := Color("#7b3fe4")
@@ -59,6 +60,12 @@ func _ready() -> void:
 	# --- karakter ---
 	left.add_child(_head("Karakter"))
 	var kg := _grid(left)
+	look_btn = _b("GM görünümü", PURPLE)
+	look_btn.pressed.connect(func():
+		game.set_gm_look(not game.gm_look)
+		_say("GM görünümü açıldı." if game.gm_look else "GM görünümü kapandı: kendi karakterinle oynuyorsun. Panel ve komutlar sende kalır.")
+		refresh())
+	kg.add_child(look_btn)
 	_add(kg, "Seviye +1", Color("#3a8ee6"), _level.bind(1))
 	_add(kg, "Seviye +5", Color("#3a8ee6"), _level.bind(5))
 	_add(kg, "+10.000 altın", Color("#c99a1c"), _gold)
@@ -186,4 +193,6 @@ func refresh() -> void:
 				nm = p[1]
 		b.text = "%s: %s" % [nm, "Açık" if on else "Kapalı"]
 		game._paint_btn(b, Color("#7b3fe4") if on else Color("#3a3550"))
+	look_btn.text = "GM görünümü: %s" % ("Açık" if game.gm_look else "Kapalı")
+	game._paint_btn(look_btn, Color("#7b3fe4") if game.gm_look else Color("#3a3550"))
 	mob_lbl.text = Monster.NAMES[MOBS[mob_i]]

@@ -188,6 +188,9 @@ func _ready() -> void:
 	sound_ui.game = self
 	ui.add_child(sound_ui)
 	sound_ui.hide()
+	var gcf := ConfigFile.new()
+	if gcf.load("user://gm.cfg") == OK:
+		gm_look = bool(gcf.get_value("gm", "look", true))
 	gm_btn = _btn("GM", Color("#7b3fe4"))
 	gm_btn.add_theme_font_size_override("font_size", 28)
 	gm_btn.pressed.connect(open_gm)
@@ -2470,7 +2473,7 @@ func _update_audio() -> void:
 	gm_btn.anchor_right = 1.0
 	gm_btn.offset_top = 18.0
 	gm_btn.offset_bottom = 82.0
-	gm_btn.visible = in_game and hero != null and hero.gm and not ui_open and not dead
+	gm_btn.visible = in_game and hero != null and Online.is_gm() and not ui_open and not dead
 	cmd_btn.anchor_left = 1.0
 	cmd_btn.anchor_right = 1.0
 	cmd_btn.offset_left = gm_btn.offset_left - 76.0
@@ -2715,7 +2718,7 @@ func _hit_monster(m: Monster, mult: float, force_crit := false) -> void:
 	var dmg := hero.atk() * mult * randf_range(0.85, 1.15)
 	if crit:
 		dmg *= 1.8
-	if hero.gm and hero.gm_oneshot:
+	if hero.gm_oneshot and Online.is_gm():
 		dmg = maxf(dmg, m.hp + 1.0)
 		crit = true
 	overlay.pop_text(m.position + Vector3(0, m.top_h(), 0), str(int(dmg)) + ("!" if crit else ""), GOLD if crit else Color.WHITE, crit)
@@ -3576,7 +3579,7 @@ func monster_hits(m: Monster) -> void:
 func damage_hero(dmg: float) -> void:
 	if dead or dash_t > 0.0:
 		return
-	if hero.gm and hero.gm_god:
+	if hero.gm_god and Online.is_gm():
 		overlay.pop_text(hero.position + Vector3(0, 2.1, 0), "0", Color("#c98bff"), false)
 		return
 	if hero.shield_t > 0.0:
@@ -4216,24 +4219,37 @@ var gm_ui: GMUI
 var cmd_btn: Button
 var console: GMConsole
 
-## "gamemaster1" hesabıyla giriş yapıldıysa karakter GM olur.
+var gm_look := true   # GM görünümü (dev savaşçı); kapalıyken kendi karakterinle oynarsın
+
+## "gamemaster1" hesabıyla giriş yapıldıysa ve GM görünümü açıksa karakter GM olur.
+## GM paneli ve komutlar görünüm kapalıyken de hesapta kalır.
 func update_gm() -> void:
 	if hero == null or not playing:
 		return
-	var on := Online.is_gm()
+	var on := Online.is_gm() and gm_look
 	if on != hero.gm:
 		hero.set_gm(on)
+		hero.hp = minf(hero.hp, hero.max_hp())
+		hero.mana = minf(hero.mana, hero.max_mana())
 		if on:
 			overlay.notify("Game Master olarak giriş yaptın!", Color("#c98bff"))
 			_burst(hero.position + Vector3(0, 1, 0), Color("#c98bff"), 50)
-	if not on and gm_ui.visible:
+	if not Online.is_gm() and gm_ui.visible:
 		close_gm()
-	if not on and console.visible:
+	if not Online.is_gm() and console.visible:
 		close_console()
 
 
+func set_gm_look(on: bool) -> void:
+	gm_look = on
+	var cf := ConfigFile.new()
+	cf.set_value("gm", "look", on)
+	cf.save("user://gm.cfg")
+	update_gm()
+
+
 func open_gm() -> void:
-	if hero == null or not hero.gm or gm_ui.visible:
+	if hero == null or not Online.is_gm() or gm_ui.visible:
 		return
 	ui_open = true
 	_freeze_input()
@@ -4331,7 +4347,7 @@ func gm_clear() -> int:
 
 
 func open_console() -> void:
-	if hero == null or not hero.gm or console.visible:
+	if hero == null or not Online.is_gm() or console.visible:
 		return
 	ui_open = true
 	_freeze_input()
