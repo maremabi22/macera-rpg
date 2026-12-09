@@ -198,10 +198,11 @@ func _build_detail() -> void:
 
 func open() -> void:
 	hero = game.hero
-	if preview == null or preview.gender != hero.gender or preview.cls != hero.cls:
+	if preview == null or preview.gender != hero.gender or preview.cls != hero.cls or preview.path != hero.path:
 		if preview != null:
 			preview.queue_free()
 		preview = Hero.new()
+		preview.path = hero.path
 		preview.setup(hero.gender, "", hero.cls)
 		vp.add_child(preview)
 	detail.hide()

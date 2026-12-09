@@ -122,6 +122,9 @@ static func build(r: int, lvl := 1) -> Node3D:
 		lt.omni_range = 1.6
 		lt.position = Vector3(0, 0, -0.3)
 		root.add_child(lt)
+	# tutma yeri (sap) başlangıç noktasında olsun: el yayı tahtasından tutar, ipten değil
+	for c in root.get_children():
+		(c as Node3D).position.z += 0.2 * L
 	return root
 
 

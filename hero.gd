@@ -58,6 +58,7 @@ var wpn_mats: Array[StandardMaterial3D] = []
 var weapons: Array = []    # ele takılı silah/kalkan düğümleri
 var wpn_light: OmniLight3D
 var props := {}            # kask, pelerin, şapka düğümleri
+var gear_nodes: Array = [] # giyilen eşyaların görünen parçaları (bileklik, çizme, omuzluk, bant, kolye)
 var heads := {}            # "normal" ve "kapşonlu" kafa
 var act_t := 0.0           # bir hareket animasyonu oynuyor
 var act := ""
@@ -707,9 +708,116 @@ func apply_gear() -> void:
 	if props.has("pelerin"):
 		props["pelerin"].visible = zr >= 0
 		_tint(props["pelerin"], zr, 0.7)
+	_build_gear_parts()
 	if gm:
 		_gm_style()
 	_apply_glow()
+
+## Giyilen eşyaları karakterin üstünde gösterir: eldiven → bileklik, ayakkabı → çizme koncu,
+## zırh → omuzluk, kask (kendi kaskı olmayan sınıflarda) → alın bandı, kolye → göğüste taş.
+## Renk eşyanın kalitesine göre; Destansı ve Efsanevi parlar.
+func _build_gear_parts() -> void:
+	for n in gear_nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+	gear_nodes.clear()
+	if gm or sk == null:
+		return
+	var parts := {
+		"eldiven": [["wrist.l", "wrist.r"], "bracer"],
+		"ayakkabi": [["lowerleg.l", "lowerleg.r"], "boot"],
+		"zirh": [["upperarm.l", "upperarm.r"], "pauldron"],
+		"kolye": [["chest"], "amulet"],
+	}
+	if not props.has("kask") and not heads.has("hood") and not props.has("sapka"):
+		parts["kask"] = [["head"], "band"]
+	for slot in parts:
+		var r := _rar(slot)
+		if r < 0:
+			continue
+		for bone in parts[slot][0]:
+			var at := BoneAttachment3D.new()
+			at.bone_name = bone
+			sk.add_child(at)
+			gear_nodes.append(at)
+			_gear_piece(at, str(parts[slot][1]), r, bone.ends_with(".l"))
+
+
+func _gear_piece(at: Node3D, kind: String, r: int, left: bool) -> void:
+	var c := Items.rarity_color(r)
+	var base := Color("#6b4a2f") if r == 0 else Color("#8a8f99").lerp(c, 0.55)
+	if r == 4:
+		base = Color("#e8b84a")
+	var m := mat(base)
+	m.metallic = 0.0 if r == 0 else 0.5
+	m.roughness = 0.8 if r == 0 else 0.45
+	var tm := mat(c.lerp(Color.WHITE, 0.2))
+	if r >= 3:
+		tm.emission_enabled = true
+		tm.emission = c
+		tm.emission_energy_multiplier = 0.8 if r == 3 else 1.3
+	var sd := -1.0 if left else 1.0
+	match kind:
+		"bracer":
+			_gp_cyl(at, 0.13, 0.115, 0.2, Vector3(0, -0.02, 0), m)
+			_gp_cyl(at, 0.14, 0.14, 0.04, Vector3(0, 0.07, 0), tm)
+		"boot":
+			_gp_cyl(at, 0.17, 0.15, 0.16, Vector3(0, 0.12, 0), m)
+			_gp_cyl(at, 0.18, 0.18, 0.04, Vector3(0, 0.2, 0), tm)
+		"pauldron":
+			var sm := SphereMesh.new()
+			sm.radius = 0.2
+			sm.height = 0.24
+			sm.is_hemisphere = true
+			var mi := MeshInstance3D.new()
+			mi.mesh = sm
+			mi.material_override = m
+			mi.position = Vector3(0, 0.04, 0)
+			mi.rotation = Vector3(0, 0, sd * 0.35)
+			at.add_child(mi)
+			_gp_cyl(at, 0.2, 0.2, 0.035, Vector3(0, 0.02, 0), tm)
+		"band":
+			var tor := TorusMesh.new()
+			tor.inner_radius = 0.46
+			tor.outer_radius = 0.52
+			var b := MeshInstance3D.new()
+			b.mesh = tor
+			b.material_override = m
+			b.position = Vector3(0, 0.55, 0)
+			b.scale = Vector3(1, 1.6, 1.05)
+			at.add_child(b)
+			var gem := MeshInstance3D.new()
+			var gs := SphereMesh.new()
+			gs.radius = 0.06
+			gs.height = 0.12
+			gem.mesh = gs
+			gem.material_override = tm
+			gem.position = Vector3(0, 0.56, 0.5)
+			at.add_child(gem)
+		"amulet":
+			var gem2 := MeshInstance3D.new()
+			var gs2 := SphereMesh.new()
+			gs2.radius = 0.06
+			gs2.height = 0.12
+			gem2.mesh = gs2
+			gem2.material_override = tm
+			gem2.position = Vector3(0, 0.25, 0.33)
+			at.add_child(gem2)
+
+
+func _gp_cyl(at: Node3D, top: float, bot: float, h: float, pos: Vector3, m: Material) -> void:
+	var cm := CylinderMesh.new()
+	cm.top_radius = top
+	cm.bottom_radius = bot
+	cm.height = h
+	cm.radial_segments = 14
+	var mi := MeshInstance3D.new()
+	mi.mesh = cm
+	mi.material_override = m
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	at.add_child(mi)
+
 
 func _apply_glow() -> void:
 	for m in mats:

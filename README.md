@@ -210,3 +210,4 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - GM görünümündeyken asıl sınıf kaydedilir.
 - Erkek Suikastçı kask takınca kız yüzlü kapüşon çıkmıyor; menüde seçilen karakter öne çıkıyor.
 - Kara kutu (blackbox.gd): oyun 4 sn'den uzun donarsa nerede takıldığını user://donma.txt'ye yazar; menüde ve GM /donma komutunda gösterilir. Efekt ışıkları aynı anda en fazla 2.
+- Giyilen eşyalar karakterde görünür: eldiven → bileklik, ayakkabı → çizme koncu, zırh → omuzluk, kask (kaskı olmayanda) → alın bandı, kolye → göğüs taşı. Yay sapından tutulur. Çantadaki karakter okçuysa yay tutar.
