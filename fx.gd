@@ -437,6 +437,14 @@ static func impact(root: Node, pos: Vector3, id: String, k := 1.0) -> void:
 		"knives":
 			slash(root, pos, Color("#e6ecf5"), 1.6 * s, a)
 			sparks(root, pos, Color("#ffffff"), 6, 5.0, 0.18, 0.3, -6.0, 90.0)
+		"pierce":
+			slash(root, pos, Color("#7fe0ff"), 2.6 * s, a * 0.2, 0.25)
+			sparks(root, pos, Color("#bff0ff"), 12, 6.0, 0.22, 0.4, -4.0, 60.0)
+		"trap":
+			sparks(root, pos, Color("#b8f08a"), 10, 5.0, 0.24, 0.5, -8.0, 80.0)
+			slash(root, pos, Color("#d8f0c8"), 1.8 * s, PI / 2.0, 0.25)
+		"rain":
+			sparks(root, pos, Color("#c8f0a0"), 5, 3.0, 0.18, 0.3, -8.0, 80.0)
 		"holy":
 			nova(root, pos, Color("#ffe28a"), 1.3 * s, 0.4)
 			sparks(root, pos, Color("#fff1b0"), 14, 4.0, 0.26, 0.7, 3.0, 60.0)

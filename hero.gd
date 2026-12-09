@@ -6,6 +6,9 @@ const BAG_SIZE := 20
 
 var gender := "erkek"
 var cls := "savasci"          # sınıf: savasci, buyucu, suikastci, destek
+var path := ""                # sınıfın yolu: Suikastçı için "okcu" = Okçu
+var skill_pts := {}           # yetenek puanları: {yetenek: puan}
+var leap_back := false        # Geri Sıçrama animasyonu
 var points := {}              # oyuncunun dağıttığı stat puanları
 var gold := 0
 var potions := {"can": 2, "mana": 1, "parsomen": 0}  # iksir ve parşömen sayıları
@@ -122,7 +125,27 @@ func gear_sum(stat: String) -> float:
 	return t
 
 func cdata() -> Dictionary:
-	return Classes.get_data(cls)
+	return Classes.get_data(cls, "" if gm else path)
+
+func is_archer() -> bool:
+	return cls == "suikastci" and path == "okcu" and not gm
+
+## Silah adları ve simgeleri için sınıf anahtarı (Okçu yolu ayrı).
+func wcls() -> String:
+	return "okcu" if is_archer() else cls
+
+# --- yetenek puanları (skill sayfası) ---
+func skill_points_total() -> int:
+	return maxi(0, level - 2)
+
+func skill_points_free() -> int:
+	var t := 0
+	for k in skill_pts:
+		t += int(skill_pts[k])
+	return skill_points_total() - t
+
+func skill_rank(id: String) -> int:
+	return int(skill_pts.get(id, 0))
 
 ## Bir statın toplam değeri: sınıf başlangıcı + seviyeyle gelen + dağıtılan puan.
 func attr(a: String) -> int:
@@ -399,6 +422,9 @@ func _build_weapons(r: int) -> void:
 		w.get_parent().queue_free()
 	weapons.clear()
 	wpn_mats.clear()
+	if is_archer():
+		_build_bow(r)
+		return
 	var shape: Array = ["sword_2handed", ""] if gm else WEAPON_SHAPES[cls][clampi(r, 0, 4)]
 	two_hand = str(shape[0]).begins_with("sword_2") or (cls == "buyucu" and shape[0] == "staff" and shape[1] == "")
 	for i in 2:
@@ -418,6 +444,33 @@ func _build_weapons(r: int) -> void:
 		_collect(node, wpn_mats)
 	mats = body_mats.duplicate()
 	mats.append_array(wpn_mats)
+
+
+## Okçu: sağ elde yay, sırtta ok kılıfı.
+func _build_bow(r: int) -> void:
+	two_hand = false
+	var lvl := int(gear["silah"]["lvl"]) if gear.has("silah") else 1
+	var holder := _attach(_bone_rel("Rogue", "1H_Crossbow"))
+	var b := Bow.build(r, lvl)
+	b.rotation = BOW_ROT
+	b.position = BOW_POS
+	b.scale = Vector3.ONE * 1.3
+	holder.add_child(b)
+	weapons.append(holder)
+	var at := BoneAttachment3D.new()
+	at.bone_name = "chest"
+	sk.add_child(at)
+	var q := Bow.quiver(r)
+	q.position = Vector3(0.15, 0.35, -0.42)
+	q.rotation = Vector3(0.25, 0, -0.45)
+	at.add_child(q)
+	weapons.append(q)
+	_collect(b, wpn_mats)
+	_collect(q, wpn_mats)
+	mats = body_mats.duplicate()
+	mats.append_array(wpn_mats)
+const BOW_ROT := Vector3(PI / 2.0, 0, 0)   # yay dik durur, kirişi vücuda dönük
+const BOW_POS := Vector3(0, 0, 0)
 
 
 ## Görünmezken yarı saydam olur.
@@ -483,6 +536,8 @@ func _started(key: String, v: float) -> bool:
 
 func _attack_anim() -> String:
 	combo += 1
+	if is_archer():
+		return "1H_Ranged_Shoot"
 	if cdata()["ranged"]:
 		return "Spellcast_Shoot" if combo % 2 == 0 or cls == "buyucu" else "1H_Melee_Attack_Chop"
 	if cls == "suikastci":
@@ -520,7 +575,7 @@ func _process(dt: float) -> void:
 	elif _started("slam", slam_t):
 		_act("2H_Melee_Attack_Chop", SLAM_TIME + 0.15)
 	elif _started("dash", dash_t):
-		_act("Dodge_Forward", maxf(0.3, dash_t))
+		_act("Dodge_Backward" if leap_back else "Dodge_Forward", maxf(0.3, dash_t))
 	elif _started("cast", cast_t):
 		_act("Spellcast_Raise", 0.6)
 	elif _started("attack", attack_t):
@@ -630,8 +685,9 @@ func apply_gear() -> void:
 	var wr := maxi(0, _rar("silah"))
 	_build_weapons(wr)
 	if not gm:
-		for w in weapons:
-			_tint(w, wr, 0.3)
+		if not is_archer():   # yayın kendi renkleri var
+			for w in weapons:
+				_tint(w, wr, 0.3)
 	wpn_light.visible = wr == 4 or gm
 	wpn_light.light_color = GM.C3 if gm else Items.rarity_color(4)
 	wpn_light.light_energy = 0.35 if gm else 0.9
@@ -810,7 +866,7 @@ func set_gm(on: bool) -> void:
 	elif gm_prev_cls != "":
 		cls = gm_prev_cls
 	swing_time = float(cdata()["swing"])
-	Items.weapon_cls = cls
+	Items.weapon_cls = wcls()
 	# modeli baştan kur (GM: dev Barbar)
 	wing_node = null
 	weapons.clear()

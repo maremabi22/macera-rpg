@@ -22,12 +22,17 @@ var fade_mats: Array[ShaderMaterial] = []
 var loots: Array = []
 var bag_ui: BagUI
 var bag_btn: Button
+var skill_btn: Button
+var skill_ui: SkillUI
 var ui_open := false
 var full_msg_t := 0.0
 
 # yetenekler: her sınıfın kendi 3 yeteneği var (classes.gd)
 var skill_cd := [0.0, 0.0, 0.0]
-var hit_fx := ""  # şu an vuran yeteneğin kimliği: vuruşta efekt çıkar
+var hit_fx := ""
+var leap := false       # Geri Sıçrama sürüyor (çarpma hasarı yok)
+var traps: Array = []   # Okçu tuzakları
+var rains: Array = []   # Ok Yağmuru bölgeleri  # şu an vuran yeteneğin kimliği: vuruşta efekt çıkar
 var projectiles: Array = []  # uçan büyüler ve bıçaklar
 var strikes: Array = []      # gökten düşen meteorlar
 # altın, dükkân ve iksirler
@@ -131,6 +136,17 @@ func _ready() -> void:
 	bag_btn.pressed.connect(open_bag)
 	ui.add_child(bag_btn)
 	bag_btn.hide()
+	# Yetenek butonu çanta butonunun çocuğu: onunla birlikte görünür/gizlenir (haritanın altında)
+	skill_btn = _btn("Yetenekler", Color("#6a4aa8"))
+	skill_btn.position = Vector2(34, 270)
+	skill_btn.size = Vector2(180, 56)
+	skill_btn.add_theme_font_size_override("font_size", 22)
+	skill_btn.pressed.connect(open_skills)
+	bag_btn.add_child(skill_btn)
+	skill_ui = SkillUI.new()
+	skill_ui.game = self
+	ui.add_child(skill_ui)
+	skill_ui.hide()
 	bag_ui = BagUI.new()
 	bag_ui.game = self
 	ui.add_child(bag_ui)
@@ -391,6 +407,8 @@ func _load_zone(z: String) -> void:
 	telegraphs.clear()    # düğümleri world ile birlikte silindi
 	projectiles.clear()
 	strikes.clear()
+	traps.clear()
+	rains.clear()
 	boss = null
 	ambient = null
 	zone = z
@@ -1483,6 +1501,37 @@ func quest_lines() -> Array:
 	return out
 
 
+func open_skills() -> void:
+	if dead or not playing or ui_open:
+		return
+	ui_open = true
+	_freeze_input()
+	bag_btn.hide()
+	shop_btn.hide()
+	talk_btn.hide()
+	skill_ui.open()
+
+
+func close_skills() -> void:
+	ui_open = false
+	skill_ui.hide()
+	bag_btn.show()
+	update_bag_btn()
+	_save()
+
+
+## Sınıfın yolunu değiştirir (Suikastçı: "" Gölge, "okcu" Okçu). Yetenek puanları geri verilir.
+func set_path(p: String) -> void:
+	hero.path = p
+	hero.skill_pts.clear()
+	hero.swing_time = float(hero.cdata()["swing"])
+	Items.weapon_cls = hero.wcls()
+	hero.apply_gear()
+	for i in 3:
+		skill_cd[i] = 0.0
+	_save()
+
+
 func near_market() -> bool:
 	for mp in markets:
 		if Vector2(hero.position.x - mp.x, hero.position.z - mp.z).length() < 3.2:
@@ -2379,6 +2428,7 @@ func _process(dt: float) -> void:
 		island.tick(dt)
 	_update_projectiles(dt)
 	_update_strikes(dt)
+	_update_archer(dt)
 	for m in monsters:
 		m.tick(dt, hero, self)
 	if pet_node != null and not dead:
@@ -2495,7 +2545,7 @@ func _do_hit() -> void:
 	if cd["ranged"]:
 		# büyücü ve destek: uzaktan ışık topu
 		var t: Monster = atk_target if is_instance_valid(atk_target) and atk_target.is_alive() else null
-		_shoot(hero.position + fwd * 0.6 + Vector3(0, 1.3, 0), fwd, t, 18.0, float(cd["reach"]) + 2.0, float(cd["hit_mult"]), cd["bolt"], 0.0, float(cd.get("hit_heal", 0.0)), 0.2)
+		_shoot(hero.position + fwd * 0.6 + Vector3(0, 1.3, 0), fwd, t, 24.0 if cd.get("arrow", false) else 18.0, float(cd["reach"]) + 2.0, float(cd["hit_mult"]), cd["bolt"], 0.0, float(cd.get("hit_heal", 0.0)), 0.2, 0.0, "", cd.get("arrow", false))
 		return
 	var reach: float = cd["reach"]
 	for m in monsters:
@@ -2515,6 +2565,8 @@ func _do_hit() -> void:
 func _hit_monster(m: Monster, mult: float, force_crit := false) -> void:
 	var crit := force_crit or randf() < hero.crit_chance()
 	var fx_id := hit_fx
+	if fx_id != "":   # yetenek puanı: her puan %8 daha güçlü
+		mult *= 1.0 + Classes.SKILL_PWR * hero.skill_rank(str({"trap": "leap"}.get(fx_id, fx_id)))
 	if hero.stealth_t > 0.0:
 		fx_id = "shadow"
 		# gölgeden saldırı: 3 kat hasar, kesin kritik
@@ -2562,7 +2614,7 @@ func use_skill(i: int) -> void:
 			overlay.notify("Yakında hedef yok", Color(1, 1, 1, 0.8))
 			return
 	hero.mana -= float(sk["mana"])
-	skill_cd[i] = float(sk["cd"])
+	skill_cd[i] = float(sk["cd"]) * (1.0 - Classes.SKILL_CDR * hero.skill_rank(sid))
 	Ses.play(SKILL_SOUNDS.get(sid, "cast"))
 	match sid:
 		"spin":
@@ -2593,7 +2645,7 @@ func use_skill(i: int) -> void:
 
 const SKILL_SOUNDS := {"spin": "spin", "dash": "dash", "slam": "swing_heavy", "fire": "fire", "ice": "ice",
 	"meteor": "fire", "shadow": "shadow", "knives": "dagger", "stealth": "stealth", "heal": "heal",
-	"shield": "shield", "holy": "holy"}
+	"shield": "shield", "holy": "holy", "pierce": "dagger", "leap": "dash", "rain": "cast"}
 
 ## Saldırı düğmesine basınca sınıfa göre ses: kılıç, hançer ya da büyü.
 func _attack_sound() -> void:
@@ -2663,25 +2715,49 @@ func _class_skill(sid: String, tgt: Monster) -> void:
 				var d := f.rotated(Vector3.UP, (k - 2) * 0.24)
 				_shoot(hp + d * 0.5 + Vector3(0, 1.1, 0), d, null, 22.0, 10.0, 1.0, Color("#d8e0ea"), 0.0, 0.0, 0.14, 0.0, "knives")
 		"stealth":  # Gölge Pelerini: 5 sn görünmez, sonraki vuruş 3 kat
-			hero.stealth_t = 5.0
+			hero.stealth_t = 5.0 * (1.0 + 0.05 * hero.skill_rank("stealth"))
 			_burst(hp + Vector3(0, 1, 0), Color("#7a5cc0"), 24)
 			Fx.smoke(self, hp + Vector3(0, 0.8, 0), Color("#241634"), 30, 0.9)
 			overlay.notify("Görünmezsin! Sonraki vuruşun 3 kat", Color("#b9a6ff"))
 		"heal":  # Şifa Işığı
 			hero.cast_t = Hero.CAST_TIME
-			_heal(hero.max_hp() * 0.35)
+			_heal(hero.max_hp() * 0.35 * (1.0 + Classes.SKILL_PWR * hero.skill_rank("heal")))
 			_ring(hp, 2.5, Color("#7dff9a"), 0.5)
 			Fx.pillar(self, hp, Color("#7dff9a"), 1.1, 9.0, 1.0)
 			Fx.rise(self, hp + Vector3(0, 0.2, 0), Color("#a8ffb8"), 40, 1.2, 1.3)
 			Fx.flash(self, hp, Color("#7dff9a"), 2.5, 7.0, 0.8)
 		"shield":  # Kutsal Kalkan: 6 sn az hasar
 			hero.cast_t = Hero.CAST_TIME
-			hero.shield_t = 6.0
+			hero.shield_t = 6.0 * (1.0 + 0.05 * hero.skill_rank("shield"))
 			_burst(hp + Vector3(0, 1, 0), Color("#ffe28a"), 24)
 			Fx.dome(self, hp, Color("#ffe28a"), 2.2, 0.55)
 			Fx.rise(self, hp + Vector3(0, 0.2, 0), Color("#ffe28a"), 26, 1.0, 1.0)
 			Fx.flash(self, hp, Color("#ffe28a"), 2.5, 7.0, 0.6)
 			overlay.notify("Kalkan: 6 sn boyunca %60 az hasar", Color("#ffe28a"))
+		"pierce":  # Delici Ok: sıradaki herkesi deler
+			var f := _aim(nearest_monster(14.0))
+			hero.attack_t = hero.swing_time
+			_shoot(hp + f * 0.6 + Vector3(0, 1.3, 0), f, null, 30.0, 18.0, 1.9, Color("#7fe0ff"), 0.0, 0.0, 0.2, 0.0, "pierce", true, true)
+			Fx.flash(self, hp, Color("#7fe0ff"), 2.0, 5.0, 0.3)
+		"leap":  # Geri Sıçrama: geriye zıpla, eski yere tuzak
+			var f := Vector3(sin(hero.facing), 0, cos(hero.facing))
+			var t := nearest_monster(9.0)
+			if t != null:
+				f = _aim(t)
+			_trap(hp)
+			dash_dir = -f
+			dash_t = 0.22
+			dash_hit.clear()
+			leap = true
+			hero.leap_back = true
+			hero.dash_t = 0.22
+			Fx.smoke(self, hp + Vector3(0, 0.4, 0), Color("#a8c890"), 10, 0.5)
+		"rain":  # Ok Yağmuru: bölgeye 2 sn ok yağar
+			var t := nearest_monster(13.0)
+			var f := _aim(t)
+			var c := t.position if t != null else hp + f * 7.0
+			hero.cast_t = Hero.CAST_TIME
+			rains.append({"pos": Vector3(c.x, ground_h(c.x, c.z), c.z), "t": 2.0, "tick": 0.25, "mark": _rain_mark(c)})
 		"holy":  # Kutsal Patlama: hasar + sersemletme + şifa
 			hero.cast_t = Hero.CAST_TIME
 			_ring(hp, 5.2, Color("#ffe28a"), 0.5)
@@ -2691,7 +2767,7 @@ func _class_skill(sid: String, tgt: Monster) -> void:
 			Fx.flash(self, hp, Color("#fff1b0"), 4.0, 11.0, 0.7)
 			shake = 0.25
 			_area_damage(hp, 5.2, 1.6, 1.0, "holy")
-			_heal(hero.max_hp() * 0.15)
+			_heal(hero.max_hp() * 0.15 * (1.0 + Classes.SKILL_PWR * hero.skill_rank("holy")))
 
 
 func _heal(v: float) -> void:
@@ -2704,7 +2780,15 @@ func _heal(v: float) -> void:
 
 # ---------------- Uçan büyüler ----------------
 ## aoe > 0 ise çarpınca o yarıçapta patlar. heal: vuruşta canın yüzde kaçı iyileşir. target: takip edilen yaratık.
-func _shoot(from: Vector3, dir: Vector3, target: Monster, spd: float, rng: float, mult: float, col: Color, aoe := 0.0, heal := 0.0, sz := 0.2, pet_dmg := 0.0, fx := "") -> void:
+func _shoot(from: Vector3, dir: Vector3, target: Monster, spd: float, rng: float, mult: float, col: Color, aoe := 0.0, heal := 0.0, sz := 0.2, pet_dmg := 0.0, fx := "", arrow := false, pierce := false) -> void:
+	if arrow:   # Okçu: gerçek ok
+		var ar := Bow.arrow(col, 1.6 if pierce else 1.0)
+		ar.position = from
+		world.add_child(ar)
+		ar.look_at(from + dir, Vector3.UP)
+		Fx.trail(ar, col, 0.32 if pierce else 0.18, 26 if pierce else 12, 0.35 if pierce else 0.18)
+		projectiles.append({"node": ar, "dir": dir.normalized(), "t": target, "spd": spd, "left": rng, "mult": mult, "col": col, "aoe": 0.0, "heal": heal, "pet": pet_dmg, "fx": fx, "arrow": true, "pierce": pierce, "hits": []})
+		return
 	var sm := SphereMesh.new()
 	sm.radius = sz
 	sm.height = sz * 2.0
@@ -2737,13 +2821,22 @@ func _update_projectiles(dt: float) -> void:
 		var step: float = float(p["spd"]) * dt
 		nd.position += p["dir"] * step
 		p["left"] = float(p["left"]) - step
+		if p.get("arrow", false):
+			nd.look_at(nd.position + p["dir"], Vector3.UP)
 		var hit: Monster = null
 		for m in monsters:
-			if not m.is_alive():
+			if not m.is_alive() or (p.get("pierce", false) and (p["hits"] as Array).has(m)):
 				continue
 			if Vector2(m.position.x - nd.position.x, m.position.z - nd.position.z).length() < m.radius + 0.35:
 				hit = m
 				break
+		if p.get("pierce", false) and hit != null:
+			# Delici Ok: vurur ve yoluna devam eder
+			p["hits"].append(hit)
+			hit_fx = str(p["fx"])
+			_hit_monster(hit, p["mult"])
+			hit_fx = ""
+			continue
 		if hit == null and float(p["left"]) > 0.0:
 			continue
 		if float(p["aoe"]) > 0.0:
@@ -2812,6 +2905,84 @@ func _update_strikes(dt: float) -> void:
 			strikes.remove_at(i)
 
 
+# ---------------- Okçu: tuzak ve ok yağmuru ----------------
+func _trap(pos: Vector3) -> void:
+	var g := Node3D.new()
+	world.add_child(g)
+	g.position = Vector3(pos.x, ground_h(pos.x, pos.z) + 0.05, pos.z)
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.55
+	cm.bottom_radius = 0.6
+	cm.height = 0.08
+	_inst(cm, Color("#5a4a3a"), Vector3.ZERO, g)
+	for k in 8:   # dişler
+		var a := k * TAU / 8.0
+		var tm := CylinderMesh.new()
+		tm.top_radius = 0.0
+		tm.bottom_radius = 0.07
+		tm.height = 0.25
+		_inst(tm, Color("#c9ced6"), Vector3(cos(a) * 0.42, 0.14, sin(a) * 0.42), g)
+	var core := _inst(_disc(0.25), Color("#7fd36a"), Vector3(0, 0.06, 0), g)
+	core.material_override = Fx.add_mat(Color("#7fd36a"), 1.6)
+	traps.append({"node": g, "pos": g.position, "t": 8.0, "arm": 0.35})
+
+
+func _rain_mark(c: Vector3) -> Node3D:
+	var mark := MeshInstance3D.new()
+	mark.mesh = _disc(3.2)
+	mark.material_override = Fx.add_mat(Color(0.5, 0.9, 0.5, 0.18), 1.0)
+	mark.position = Vector3(c.x, ground_h(c.x, c.z) + 0.06, c.z)
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(mark)
+	return mark
+
+
+func _update_archer(dt: float) -> void:
+	for i in range(traps.size() - 1, -1, -1):
+		var tr: Dictionary = traps[i]
+		tr["t"] = float(tr["t"]) - dt
+		tr["arm"] = float(tr["arm"]) - dt
+		var fire := float(tr["t"]) <= 0.0
+		if float(tr["arm"]) <= 0.0 and not fire:
+			for m in monsters:
+				if m.is_alive() and Vector2(m.position.x - tr["pos"].x, m.position.z - tr["pos"].z).length() < 1.6 + m.radius:
+					fire = true
+					break
+		if fire:
+			var p: Vector3 = tr["pos"]
+			_ring(p, 2.8, Color("#9fe07f"), 0.35)
+			Fx.sparks(self, p + Vector3(0, 0.4, 0), Color("#b8f08a"), 26, 7.0, 0.28, 0.6, -9.0, 70.0)
+			Fx.flash(self, p, Color("#9fe07f"), 2.5, 7.0, 0.4)
+			shake = maxf(shake, 0.12)
+			_area_damage(p, 2.8, 1.7, 2.0, "trap")
+			tr["node"].queue_free()
+			traps.remove_at(i)
+	for i in range(rains.size() - 1, -1, -1):
+		var rn: Dictionary = rains[i]
+		rn["t"] = float(rn["t"]) - dt
+		rn["tick"] = float(rn["tick"]) - dt
+		if float(rn["tick"]) <= 0.0:
+			rn["tick"] = 0.4
+			var c: Vector3 = rn["pos"]
+			for k in 6:   # gökten düşen oklar
+				var off := Vector3(randf_range(-2.8, 2.8), 0, randf_range(-2.8, 2.8))
+				var ar := Bow.arrow(Color("#9fe07f"), 1.1)
+				world.add_child(ar)
+				var land := c + off
+				land.y = ground_h(land.x, land.z)
+				ar.position = land + Vector3(-1.2, 9.0, 0)
+				ar.look_at(land, Vector3.UP)
+				var tw := ar.create_tween()
+				tw.tween_property(ar, "position", land + Vector3(0, 0.3, 0), 0.22 + k * 0.03).set_ease(Tween.EASE_IN)
+				tw.tween_interval(0.5)
+				tw.tween_callback(ar.queue_free)
+			Fx.sparks(self, c + Vector3(0, 0.3, 0), Color("#c8f0a0"), 10, 4.0, 0.2, 0.4, -8.0, 80.0)
+			_area_damage(c, 3.2, 0.6, 0.0, "rain")
+		if float(rn["t"]) <= 0.0:
+			rn["mark"].queue_free()
+			rains.remove_at(i)
+
+
 func _area_damage(center: Vector3, r: float, mult: float, stun: float, fx := "") -> void:
 	hit_fx = fx
 	for m in monsters:
@@ -2831,6 +3002,11 @@ func _dash_update(dt: float) -> void:
 	hero.moving = false
 	hero.position = resolve(hero.position + dash_dir * 28.0 * (1.0 + hero.wing_bonus("dash") / 100.0) * dt, 0.45)
 	Fx.sparks(self, hero.position + Vector3(0, 0.9, 0), Color("#cfe8ff"), 4, 1.5, 0.45, 0.35, 0.0, 180.0)
+	if leap:
+		if dash_t <= 0.0:
+			leap = false
+			hero.leap_back = false
+		return
 	for m in monsters:
 		if not m.is_alive() or dash_hit.has(m):
 			continue
@@ -3090,6 +3266,9 @@ func map_extent() -> float:
 
 func update_bag_btn() -> void:
 	if hero != null:
+		var sp := hero.skill_points_free()
+		skill_btn.text = "Yetenekler ★%d" % sp if sp > 0 else "Yetenekler"
+		_paint_btn(skill_btn, Color("#8a5ad8") if sp > 0 else Color("#6a4aa8"))
 		bag_btn.text = "Çanta %d/%d" % [hero.bag.size(), Hero.BAG_SIZE]
 		var fp := hero.free_points()
 		if fp > 0:
@@ -3551,6 +3730,9 @@ func _continue() -> void:
 	_begin(str(saved.get("gender", "erkek")), str(saved["name"]), int(saved["level"]), int(saved["xp"]),
 		saved.get("bag", []), saved.get("gear", {}), str(saved.get("zone", "cayir")), saved.get("points", {}))
 	hero.gold = int(saved.get("gold", 0))
+	if str(saved.get("path", "")) != "":
+		set_path(str(saved.get("path", "")))
+	hero.skill_pts = saved.get("skills", {}).duplicate()
 	hero.potions = saved.get("potions", hero.potions).duplicate()
 	var sq: Dictionary = saved.get("quests", {})
 	for k in sq:
@@ -3579,7 +3761,7 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	hero.level = lv
 	hero.xp = x
 	hero.points = pts.duplicate()
-	Items.weapon_cls = hero.cls
+	Items.weapon_cls = hero.wcls()
 	for i in 3:
 		skill_cd[i] = 0.0
 	hero.bag = bag
@@ -3620,6 +3802,8 @@ func _load() -> void:
 			"zone": cf.get_value("k", "zone", "cayir"),
 			"cls": cf.get_value("k", "cls", "savasci"),  # eski kayıtlar Savaşçı olur
 			"points": cf.get_value("k", "points", {}),
+			"path": cf.get_value("k", "path", ""),
+			"skills": cf.get_value("k", "skills", {}),
 			"gold": cf.get_value("k", "gold", 0),
 			"quests": cf.get_value("k", "quests", {}),
 			"pets": cf.get_value("k", "pets", {}),
@@ -3642,6 +3826,8 @@ func _save(force := false) -> void:
 	cf.set_value("k", "zone", zone)
 	cf.set_value("k", "cls", hero.cls)
 	cf.set_value("k", "points", hero.points)
+	cf.set_value("k", "path", hero.path)
+	cf.set_value("k", "skills", hero.skill_pts)
 	cf.set_value("k", "gold", hero.gold)
 	cf.set_value("k", "quests", qs)
 	cf.set_value("k", "pets", hero.pets)

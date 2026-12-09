@@ -192,3 +192,8 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Kale içindeki evler kaldırıldı. Pazar'a mavi sarıklı Pazarcı NPC'sinin yanından girilir.
 - NPC'ler KayKit karakter modelleriyle (npc_model.gd): her birine özel renk, şapka ve eşya; yakına gelen oyuncuya döner.
 - Gölgeler yumuşatıldı (yarı saydam gölge, daha güçlü ortam ışığı).
+
+## v3.7 – Okçu yolu ve skill sayfası
+- Suikastçı'nın ikinci yolu Okçu: koddan çizilen yay (kaliteyle süslenir, Destansı/Efsanevi parlar, eşya seviyesi yükseldikçe parlama artar), sırtta ok kılıfı, gerçek oklar.
+- Okçu yetenekleri: Delici Ok (Sv.3), Geri Sıçrama + tuzak (Sv.6), Ok Yağmuru (Sv.10).
+- Skill sayfası (skill_ui.gd): Sv.3'ten itibaren her seviye 1 yetenek puanı; her puan %8 güç, %3 kısa bekleme (en fazla 10). Suikastçı yolunu burada seçer; yol değişince puanlar geri verilir.

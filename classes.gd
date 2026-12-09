@@ -62,14 +62,45 @@ const DATA := {
 	},
 }
 
+## Suikastçı'nın ikinci yolu: Okçu (yay ile uzaktan vurur). Skill sayfasından seçilir.
+const PATHS := {"suikastci": [["", "Gölge Yolu", "İki hançerle yakın dövüş"], ["okcu", "Okçu Yolu", "Yayla uzaktan atış"]]}
+const OKCU := {
+	"name": "Okçu", "col": Color("#7fd36a"),
+	"desc": "Suikastçı'nın okçu yolu: yayla uzaktan hızlı ok atar.",
+	"main": "cev", "base": {"guc": 5, "cev": 10, "zeka": 2, "day": 4}, "grow": {"cev": 1.5},
+	"ranged": true, "arrow": true, "atk_cd": 0.55, "swing": 0.3, "hit_mult": 0.85, "reach": 11.0,
+	"bolt": Color("#e8f0ff"),
+	"skills": [
+		{"id": "pierce", "name": "Delici Ok", "lvl": 3, "mana": 15.0, "cd": 4.0},
+		{"id": "leap", "name": "Geri Sıçrama", "lvl": 6, "mana": 18.0, "cd": 8.0},
+		{"id": "rain", "name": "Ok Yağmuru", "lvl": 10, "mana": 35.0, "cd": 13.0},
+	],
+}
+const SKILL_INFO := {
+	"spin": "Etrafındaki herkese dönerek vurur.", "dash": "İleri atılır, yolundakilere vurur.",
+	"slam": "Zıplayıp yere vurur: çevreye hasar ve sersemletme.", "fire": "Hedefe uçan, çarpınca patlayan ateş topu.",
+	"ice": "Etrafındakileri vurur ve dondurur.", "meteor": "Hedef bölgeye 5 meteor düşürür.",
+	"shadow": "Hedefin arkasına ışınlanır, kritik vurur.", "knives": "Önüne yelpaze gibi 5 bıçak fırlatır.",
+	"stealth": "Görünmez olur; sonraki vuruşu 3 kat.", "heal": "Canının bir kısmını doldurur.",
+	"shield": "Bir süre aldığın hasarı azaltır.", "holy": "Çevreye ışık patlaması: hasar, sersemletme, şifa.",
+	"pierce": "Önündeki sıradaki bütün canavarları delip geçen ok.", "leap": "Geriye sıçrar, eski yerine patlayan tuzak bırakır.",
+	"rain": "Hedef bölgeye 2 saniye boyunca gökten ok yağdırır.",
+}
+const SKILL_MAX := 10        # bir yeteneğe en fazla puan
+const SKILL_PWR := 0.08      # puan başına güç artışı
+const SKILL_CDR := 0.03      # puan başına bekleme azalması
+
 # silah isimleri: Sv. 1-3, 4-6, 7+ ve efsanevi
 const WEAPON_NAMES := {
 	"savasci": ["Tahta Kılıç", "Demir Kılıç", "Çelik Kılıç", "Güneş Kılıcı"],
 	"buyucu": ["Tahta Asa", "Kristal Asa", "Yıldız Asası", "Ejder Asası"],
 	"suikastci": ["Paslı Hançerler", "Çelik Hançerler", "Gölge Hançerleri", "Gece Hançerleri"],
 	"destek": ["Söğüt Değnek", "Gümüş Değnek", "Işık Değneği", "Anka Değneği"],
+	"okcu": ["Avcı Yayı", "Gürgen Yayı", "Ay Yayı", "Anka Yayı"],
 }
 
 
-static func get_data(cls: String) -> Dictionary:
+static func get_data(cls: String, path := "") -> Dictionary:
+	if cls == "suikastci" and path == "okcu":
+		return OKCU
 	return DATA.get(cls, DATA["savasci"])
