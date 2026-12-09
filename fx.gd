@@ -162,8 +162,15 @@ static func shockwave(root: Node, pos: Vector3, r: float, col: Color, dur := 0.4
 
 
 ## Kısa süre yanıp sönen ışık (çevreyi aydınlatır).
+static var _lights := 0
+const MAX_LIGHTS := 2   # telefonda her ışık her nesneyi bir kez daha çizdirir; aynı anda en fazla 2
+
 static func flash(root: Node, pos: Vector3, col: Color, energy := 3.0, rng := 7.0, dur := 0.4) -> void:
+	if _lights >= MAX_LIGHTS:
+		return
+	_lights += 1
 	var l := OmniLight3D.new()
+	l.tree_exited.connect(func(): _lights -= 1)
 	l.light_color = col
 	l.light_energy = energy
 	l.omni_range = rng

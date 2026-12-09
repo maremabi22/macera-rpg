@@ -209,3 +209,4 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - "Maceraya başla" kayıtlı karakter varsa onay ister (tek kayıt yeri var).
 - GM görünümündeyken asıl sınıf kaydedilir.
 - Erkek Suikastçı kask takınca kız yüzlü kapüşon çıkmıyor; menüde seçilen karakter öne çıkıyor.
+- Kara kutu (blackbox.gd): oyun 4 sn'den uzun donarsa nerede takıldığını user://donma.txt'ye yazar; menüde ve GM /donma komutunda gösterilir. Efekt ışıkları aynı anda en fazla 2.

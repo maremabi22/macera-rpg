@@ -90,8 +90,12 @@ var fade_rect: ColorRect
 var map_ui: MapUI
 
 
+var kk: KaraKutu   # donma kaydedici
+
 func _ready() -> void:
 	randomize()
+	kk = KaraKutu.new()
+	add_child(kk)
 	_build_env()
 	add_child(ItemIcons.new())   # eşya simgelerini 3D modelden çizen yardımcı
 	island = Island.new()
@@ -396,6 +400,8 @@ func _apply_env(z: Dictionary) -> void:
 
 ## Bir bölgeyi sıfırdan kurar (eski bölge silinir).
 func _load_zone(z: String) -> void:
+	kk.zone = z
+	kk.note("bölge yükleniyor: " + z)
 	if world != null:
 		world.free()
 	monsters.clear()
@@ -2541,21 +2547,31 @@ func _freeze_input() -> void:
 # ---------------- Oyun döngüsü ----------------
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
+	kk.active = playing
+	kk.tick(0)
 	_update_audio()
 	if not playing or ui_open:
+		kk.tick(16)
 		return
+	kk.tick(1)
 	_player_update(dt)
 	hero.position.y = gh(hero.position)   # tepelerde zemine basar
+	kk.tick(2)
 	_update_loot(dt)
+	kk.tick(3)
 	_update_gates(dt)
+	kk.tick(4)
 	if ambient != null:
 		ambient.tick(dt, hero.position)
+	kk.tick(5)
 	_update_telegraphs(dt)
 	potion_cd = maxf(0.0, potion_cd - dt)
+	kk.tick(6)
 	for npm in npc_models:
 		npm.tick(dt, hero.position)
 	for o in orb_nodes:
 		o.rotation.y += dt * 0.8
+	kk.tick(7)
 	var st := near_station()
 	shop_btn.visible = not dead and st != ""
 	if shop_btn.visible and shop_btn.text != STATIONS[st][0]:
@@ -2566,15 +2582,22 @@ func _process(dt: float) -> void:
 	act_btn.visible = not act.is_empty()
 	if not act.is_empty() and act_btn.text != act[0]:
 		act_btn.text = act[0]
+	kk.tick(8)
 	if zone == "ada":
 		island.tick(dt)
+	kk.tick(9)
 	_update_projectiles(dt)
+	kk.tick(10)
 	_update_strikes(dt)
+	kk.tick(11)
 	_update_archer(dt)
+	kk.tick(12)
 	for m in monsters:
 		m.tick(dt, hero, self)
+	kk.tick(13)
 	if pet_node != null and not dead:
 		pet_node.tick(dt, self)
+	kk.tick(14)
 	cam.position = cam.position.lerp(hero.position + CAM_OFF, minf(1.0, dt * 6.0))
 	if shake > 0.0:
 		shake -= dt
@@ -2583,10 +2606,12 @@ func _process(dt: float) -> void:
 	for fm in fade_mats:
 		fm.set_shader_parameter("hero_pos", hero.position)
 		fm.set_shader_parameter("cam_pos", cam.position)
+	kk.tick(15)
 	save_t += dt
 	if save_t > 10.0:
 		save_t = 0.0
 		_save()
+	kk.tick(16)
 
 
 func _player_update(dt: float) -> void:
@@ -2740,6 +2765,7 @@ func use_skill(i: int) -> void:
 	if dead or ui_open or not playing:
 		return
 	var sk: Dictionary = skills()[i]
+	kk.note("skill: %s" % sk.get("id", sk["name"]))
 	if hero.level < int(sk["lvl"]):
 		overlay.notify("%s, Sv. %d'de açılır" % [sk["name"], sk["lvl"]], Color(1, 1, 1, 0.8))
 		return
@@ -3594,6 +3620,7 @@ func damage_hero(dmg: float) -> void:
 
 
 func _die() -> void:
+	kk.note("öldü")
 	dead = true
 	Ses.play("hero_die")
 	dash_t = 0.0
@@ -3760,6 +3787,20 @@ func _build_menu(ui: CanvasLayer) -> void:
 	btn_cont = _btn("Devam et", Color("#3a8ee6"))
 	btn_cont.pressed.connect(_continue)
 	vb.add_child(btn_cont)
+	# önceki oturumda donma olduysa kaydı göster (ekran görüntüsü alınıp gönderilebilir)
+	var rep := KaraKutu.last_report()
+	if rep != "":
+		var rp := PanelContainer.new()
+		var rsb := _style(Color(0.25, 0.05, 0.05, 0.85))
+		rsb.set_content_margin_all(14)
+		rp.add_theme_stylebox_override("panel", rsb)
+		rp.position = Vector2(24, 300)
+		rp.custom_minimum_size = Vector2(560, 0)
+		menu.add_child(rp)
+		var rl := _lbl("⚠ Son donma kaydı (ekran görüntüsü alıp gönder):\n" + rep.strip_edges(), 15, Color("#ffd0d0"))
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rp.add_child(rl)
+		DirAccess.rename_absolute(KaraKutu.PATH, "user://donma_eski.txt")
 	acc_btn = _btn("☁ Online kayıt", Color("#2f6f8f"))
 	acc_btn.add_theme_font_size_override("font_size", 20)
 	acc_btn.custom_minimum_size = Vector2(0, 48)
@@ -4319,6 +4360,7 @@ func update_gm() -> void:
 
 
 func set_gm_look(on: bool) -> void:
+	kk.note("GM görünümü: %s" % on)
 	gm_look = on
 	var cf := ConfigFile.new()
 	cf.set_value("gm", "look", on)
@@ -4327,6 +4369,7 @@ func set_gm_look(on: bool) -> void:
 
 
 func open_gm() -> void:
+	kk.note("GM paneli")
 	if hero == null or not Online.is_gm() or gm_ui.visible:
 		return
 	ui_open = true

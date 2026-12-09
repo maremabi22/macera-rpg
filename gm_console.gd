@@ -36,6 +36,7 @@ const HELP := [
 	["/unban <ad>", "yasağı kaldır"],
 	["/banlist", "banlı oyuncuları listele"],
 	["/mute  /git  /cek  /kick", "çok oyunculu mod gelince çalışacak"],
+	["/donma", "son donma kaydını göster"],
 	["/temizekran", "bu kutuyu temizle"],
 ]
 
@@ -169,6 +170,11 @@ func run(line: String) -> void:
 				_out("[color=#d9b8ff]%s[/color]  —  %s" % [e[0], e[1]])
 		"tp", "isinlan":
 			_tp(args)
+		"donma":
+			var t := KaraKutu.last_report()
+			if t == "" and FileAccess.file_exists("user://donma_eski.txt"):
+				t = FileAccess.get_file_as_string("user://donma_eski.txt")
+			_ok(t if t != "" else "Donma kaydı yok.")
 		"nerede", "konum", "pos":
 			_ok("%s  ·  x %.0f  z %.0f" % [game.ZONES[game.zone]["name"], h.position.x, h.position.z])
 		"seviye", "level", "lv":
