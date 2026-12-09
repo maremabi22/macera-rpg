@@ -190,3 +190,5 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Pazar: oyuncular arası alım-satım (market_ui.gd). Satın al / Sat / İlanlarım; en fazla 10 ilan; satılan eşyanın altını Pazar açılınca gelir.
 - Sunucu kurulumu: Supabase → SQL Editor'de `supabase_pazar.sql` dosyasını bir kez çalıştır.
 - Kale içindeki evler kaldırıldı. Pazar'a mavi sarıklı Pazarcı NPC'sinin yanından girilir.
+- NPC'ler KayKit karakter modelleriyle (npc_model.gd): her birine özel renk, şapka ve eşya; yakına gelen oyuncuya döner.
+- Gölgeler yumuşatıldı (yarı saydam gölge, daha güçlü ortam ışığı).

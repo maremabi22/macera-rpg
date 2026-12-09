@@ -329,7 +329,7 @@ func _build_env() -> void:
 	env.tonemap_exposure = 1.0
 	env.tonemap_white = 6.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.1
+	env.adjustment_contrast = 1.04
 	env.adjustment_saturation = 0.95
 	env.adjustment_brightness = 1.0
 	# parlayan şeyler (lav, rün, büyü) çevresine hafif ışık saçar
@@ -345,6 +345,8 @@ func _build_env() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-34, -35, 0)   # alçak güneş: uzun gölgeler
 	sun.shadow_enabled = true
+	sun.shadow_opacity = 0.55          # gölgeler simsiyah değil, yarı saydam
+	sun.shadow_blur = 1.5
 	sun.directional_shadow_max_distance = 45.0
 	add_child(sun)
 
@@ -355,6 +357,7 @@ func _apply_env(z: Dictionary) -> void:
 	sky_mat.ground_bottom_color = Color(z["patch"])
 	sky_mat.ground_horizon_color = Color(z["sky_hor"])
 	env.ambient_light_color = Color(z["ambient"])
+	env.ambient_light_energy = 0.6 if z.get("dungeon", false) else 0.85   # gölgede kalan yerler de görünsün
 	sun.light_energy = z["sun"]
 	sun.light_color = Color(z.get("sun_col", "#ffffff"))
 	# uzaklar hafif sisli: dağlar derinlik kazanır
