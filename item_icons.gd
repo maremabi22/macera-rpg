@@ -6,12 +6,13 @@ class_name ItemIcons
 signal updated               # yeni bir simge hazır olunca (kutucuklar yeniden çizilir)
 
 static var inst: ItemIcons
-const SIZE := 160
+const SIZE := 200
 
 var cache := {}              # anahtar → ImageTexture
 var queue: Array = []        # çizilmeyi bekleyen [anahtar, eşya]
 var vp: SubViewport
 var holder: Node3D
+var rim: DirectionalLight3D   # arkadan vuran ışık: eşyanın nadirlik renginde
 var busy := false
 static var _glb := {}
 
@@ -30,17 +31,22 @@ func _ready() -> void:
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.75, 0.78, 0.9)
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = 0.6
 	we.environment = env
 	vp.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-40, -35, 0)
 	sun.light_energy = 1.25
 	vp.add_child(sun)
-	var rim := DirectionalLight3D.new()
+	rim = DirectionalLight3D.new()
 	rim.rotation_degrees = Vector3(-20, 150, 0)
-	rim.light_energy = 0.5
+	rim.light_energy = 1.1
 	vp.add_child(rim)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-10, 60, 0)
+	fill.light_energy = 0.45
+	fill.light_color = Color("#b8c8ff")
+	vp.add_child(fill)
 	var cam := Camera3D.new()
 	cam.fov = 30.0
 	cam.position = Vector3(0, 0, 4.2)
@@ -82,6 +88,7 @@ func _process(_dt: float) -> void:
 func _render(k: String, it: Dictionary) -> void:
 	for c in holder.get_children():
 		c.free()
+	rim.light_color = Color.WHITE.lerp(Items.rarity_color(int(it["rarity"])), 0.7)
 	var model := _build(it)
 	holder.add_child(model)
 	_fit(model)
@@ -144,29 +151,19 @@ func _build(it: Dictionary) -> Node3D:
 				m = _scene("res://models/items/%s.gltf" % shape[0])
 				m.rotation = Vector3(0, 0.5, -PI / 4)
 		"kask":
-			match cls:
-				"buyucu":
-					m = _part("Mage", "Mage_Hat")
-				"suikastci", "okcu":
-					m = _part("Rogue_Hooded", "Rogue_Head_Hooded")
-				_:
-					m = _part("Knight", "Knight_Helmet")
-			m.rotation = Vector3(0.15, 0.6, 0)
+			m = IconModels.helmet(cls, r)
 		"zirh":
-			var cape: String = {"buyucu": "Mage_Cape", "suikastci": "Rogue_Cape", "okcu": "Rogue_Cape", "destek": "Mage_Cape"}.get(cls, "Knight_Cape")
-			var who: String = {"buyucu": "Mage", "suikastci": "Rogue", "okcu": "Rogue", "destek": "Mage"}.get(cls, "Knight")
-			m = _part(who, cape)
-			m.rotation = Vector3(0.1, PI - 0.5, 0)
+			m = IconModels.armor(cls, r)
 		"eldiven":
-			m = _glove(r)
+			m = IconModels.glove(r)
 		"ayakkabi":
-			m = _boot(r)
+			m = IconModels.boot(r)
 		"kolye":
-			m = _necklace(r)
+			m = IconModels.necklace(r)
 		_:
-			m = _ring(r)
+			m = IconModels.ring(r)
 	root.add_child(m)
-	if slot in ["silah", "kask", "zirh"] and not (slot == "silah" and cls == "okcu"):
+	if slot == "silah" and cls != "okcu":
 		_tint(m, r, 0.3 if slot != "zirh" else 0.7)
 	return root
 

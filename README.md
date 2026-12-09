@@ -220,3 +220,4 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Karakterin etrafında soluk menzil halkası (uzak sınıflarda saldırı menzili, Savaşçı 5 m, Suikastçı 9 m); adada gizli.
 - Eşya simgeleri GM görünümünden etkilenmez (asıl sınıf kullanılır); okçunun silah simgesi artık yay.
 - Çanta kutucukları yenilendi: nadirlik renginde geçiş ve hale, nadirden itibaren ışınlar, köşe süsleri; destansı ve efsanevide dönen ışın, parıltı süpürmesi, dış parlama; efsanevide altın köşe taşları ve yanıp sönen yıldızlar.
+- Eşya simgeleri baştan çizildi (icon_models.gd): kask (şövalye miğferi / büyücü şapkası / kapüşon), zırh (plaka zırh / cübbe / deri yelek), eldiven, çizme, kolye ve yüzük ayrıntılı modeller. Her nadirliğin kendi renk takımı var; nadirlik arttıkça süs, taş, sorguç, kanat, diken ve ışıltı eklenir. Simgeler daha büyük çözünürlükte, arkadan nadirlik renginde ışıkla çizilir.
