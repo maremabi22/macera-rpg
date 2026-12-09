@@ -17,6 +17,7 @@ var slots: Array = []
 var orb: OrbView
 var info: RichTextLabel
 var go_btn: Button
+var luck_chk: CheckButton
 var msg_lbl: Label
 var sel := -1
 var busy := false
@@ -144,6 +145,12 @@ func _ready() -> void:
 	info.add_theme_font_size_override("normal_font_size", 19)
 	info.add_theme_font_size_override("bold_font_size", 21)
 	side.add_child(info)
+	luck_chk = CheckButton.new()
+	luck_chk.text = "Şans Taşı kullan (+%%%d)" % Items.LUCK_BONUS
+	luck_chk.add_theme_font_size_override("font_size", 19)
+	luck_chk.add_theme_color_override("font_color", Color("#7dffd0"))
+	luck_chk.toggled.connect(func(_on): _fill_up())
+	side.add_child(luck_chk)
 	go_btn = game._btn("Artı Bas", Color("#8a4cff"))
 	go_btn.custom_minimum_size = Vector2(0, 60)
 	go_btn.pressed.connect(_upgrade)
@@ -196,6 +203,11 @@ func _fill_up() -> void:
 		slots[i].modulate = Color(1.4, 1.3, 0.8) if i == sel else Color.WHITE
 	if sel >= hero.bag.size():
 		sel = -1
+	var stones := int(hero.potions.get(Items.LUCK_KEY, 0))
+	luck_chk.disabled = busy or stones <= 0
+	if stones <= 0:
+		luck_chk.button_pressed = false
+	luck_chk.text = "Şans Taşı kullan (+%%%d)   sende: %d" % [Items.LUCK_BONUS, stones]
 	if sel < 0:
 		orb.item_col = Color(0, 0, 0, 0)
 		info.text = "Çantandan artı basmak istediğin eşyaya dokun.\n\n[color=#9aa3ad]+4'e kadar her zaman geçer.\n+5 ve sonrası şansa bağlı: tutmazsa [color=#ff6b6b]eşya yanar[/color].\nHer artı eşyanın özelliklerini %10 artırır.[/color]"
@@ -212,11 +224,14 @@ func _fill_up() -> void:
 		info.text = t
 		go_btn.disabled = true
 		return
-	var ch: int = Items.PLUS_CHANCE[p + 1]
+	var ch := chance(p, luck_chk.button_pressed)
 	var key := Items.scroll_key(r)
 	var have := int(hero.potions.get(key, 0))
 	var chc := "#7dff8a" if ch >= 100 else ("#ffd23f" if ch >= 50 else "#ff6b6b")
-	t += "+%d  →  [b]+%d[/b]     Başarı: [b][color=%s]%%%d[/color][/b]\n" % [p, p + 1, chc, ch]
+	t += "+%d  →  [b]+%d[/b]     Başarı: [b][color=%s]%%%d[/color][/b]" % [p, p + 1, chc, ch]
+	if luck_chk.button_pressed and int(Items.PLUS_CHANCE[p + 1]) < 100:
+		t += "  [color=#7dffd0](Şans Taşı ile)[/color]"
+	t += "\n"
 	t += "Gerekli: [color=#%s]%s[/color]  (sende: %d)\n" % [col, Items.SCROLL_NAMES[r], have]
 	var parts := []
 	for k in Items.STAT_ORDER:
@@ -231,6 +246,14 @@ func _fill_up() -> void:
 		t += "\n[color=#9aa3ad]Kağıdı Rün Ustası'ndan alabilirsin (Kağıt Al).[/color]"
 	info.text = t
 	go_btn.disabled = busy or have <= 0
+
+
+## Başarı şansı; Şans Taşı yalnızca %100 olmayan basmalarda işe yarar.
+func chance(p: int, luck: bool) -> int:
+	var ch: int = Items.PLUS_CHANCE[p + 1]
+	if luck and ch < 100:
+		ch = mini(100, ch + Items.LUCK_BONUS)
+	return ch
 
 
 func _on_slot(slot: ItemSlot) -> void:
@@ -249,7 +272,11 @@ func _upgrade() -> void:
 	var key := Items.scroll_key(int(it["rarity"]))
 	if p >= Items.PLUS_MAX or int(hero.potions.get(key, 0)) <= 0:
 		return
+	var luck := luck_chk.button_pressed and int(Items.PLUS_CHANCE[p + 1]) < 100 and int(hero.potions.get(Items.LUCK_KEY, 0)) > 0
+	var ch := chance(p, luck)
 	hero.potions[key] = int(hero.potions[key]) - 1
+	if luck:
+		hero.potions[Items.LUCK_KEY] = int(hero.potions[Items.LUCK_KEY]) - 1
 	busy = true
 	go_btn.disabled = true
 	_msg("Küre eşyayı yokluyor...", Color("#c9a6ff"))
@@ -257,7 +284,7 @@ func _upgrade() -> void:
 	var tw := create_tween()
 	tw.tween_property(orb, "power", 1.0, ANIM_TIME)
 	await tw.finished
-	var ok := randi() % 100 < int(Items.PLUS_CHANCE[p + 1])
+	var ok := randi() % 100 < ch
 	orb.power = 0.0
 	orb.flash = 1.0
 	if ok:
@@ -304,18 +331,41 @@ func _fill_buy() -> void:
 			b.disabled = hero.gold < price * n
 			b.pressed.connect(_buy.bind(r, n))
 			hb.add_child(b)
+	_luck_row()
+
+
+func _luck_row() -> void:
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", _sb(Color(0.3, 1, 0.8, 0.08), 10))
+	buy_box.add_child(row)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	row.add_child(hb)
+	var ic := ColorRect.new()
+	ic.color = Color("#7dffd0")
+	ic.custom_minimum_size = Vector2(16, 44)
+	hb.add_child(ic)
+	var nl := _lbl("Şans Taşı  (+%%%d başarı, +5 ve sonrası)\nsende: %d" % [Items.LUCK_BONUS, int(hero.potions.get(Items.LUCK_KEY, 0))], 19, Color("#7dffd0"))
+	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(nl)
+	for n in [1, 5]:
+		var b: Button = game._btn("%d al · %d altın" % [n, Items.LUCK_PRICE * n], Color("#2f8f8a"))
+		b.custom_minimum_size = Vector2(220, 52)
+		b.disabled = hero.gold < Items.LUCK_PRICE * n
+		b.pressed.connect(_buy.bind(-1, n))
+		hb.add_child(b)
 
 
 func _buy(r: int, n: int) -> void:
-	var cost: int = Items.SCROLL_PRICE[r] * n
+	var cost: int = (Items.LUCK_PRICE if r < 0 else Items.SCROLL_PRICE[r]) * n
 	if hero.gold < cost:
 		Ses.play("ui_error")
 		return
 	hero.gold -= cost
-	var key := Items.scroll_key(r)
+	var key := Items.LUCK_KEY if r < 0 else Items.scroll_key(r)
 	hero.potions[key] = int(hero.potions.get(key, 0)) + n
 	Ses.play("buy")
-	_msg("%d × %s alındı" % [n, Items.SCROLL_NAMES[r]], Color("#7dff8a"))
+	_msg("%d × %s alındı" % [n, "Şans Taşı" if r < 0 else Items.SCROLL_NAMES[r]], Color("#7dff8a"))
 	game._save()
 	_gold()
 	_fill_buy()

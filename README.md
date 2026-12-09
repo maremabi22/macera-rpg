@@ -203,3 +203,4 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Eşyalar +0..+9; her artı özellikleri %10 artırır. Yaratıktan düşen eşyalar +1..+5, tüccarınkiler +0..+5.
 - Başarı: +1..+4 %100, +5 %70, +6 %50, +7 %20, +8 %10, +9 %5. Tutmazsa eşya yanar.
 - Kağıt eşyanın kalitesine göre: Sıradan 100, Sağlam 400, Nadir 1200, Destansı 3000, Efsanevi 8000 altın.
+- Şans Taşı (Rün Ustası, 2000 altın): +5 ve sonrası basmalarda başarıya +%10 ekler (ör. %50 → %60).

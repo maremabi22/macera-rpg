@@ -69,6 +69,11 @@ const PLUS_STEP := 0.10   # her artı özellikleri %10 yükseltir
 const SCROLL_PRICE := [100, 400, 1200, 3000, 8000]
 const SCROLL_NAMES := ["Sıradan Artı Kağıdı", "Sağlam Artı Kağıdı", "Nadir Artı Kağıdı", "Destansı Artı Kağıdı", "Efsanevi Artı Kağıdı"]
 
+## Şans Taşı: kağıdın yanına konur, +5 ve sonrası basmalarda başarıyı artırır.
+const LUCK_KEY := "sans_tasi"
+const LUCK_BONUS := 10      # yüzde puanı (ör. %50 → %60)
+const LUCK_PRICE := 2000
+
 static func scroll_key(r: int) -> String:
 	return "kagit_%d" % clampi(r, 0, 4)
 
