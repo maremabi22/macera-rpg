@@ -43,6 +43,7 @@ var markets: Array = []      # pazar tezgâhlarının yerleri (Vector3)
 var npc_models: Array = []   # NPC modelleri (oyuncuya dönerler)
 var market_ui: MarketUI
 var upgrade_ui: UpgradeUI
+var stash_ui: StashUI
 var orbs: Array = []         # büyülü kürelerin yerleri (Vector3)
 var runcus: Array = []       # Rün Ustası (kağıt satıcısı) yerleri
 var orb_nodes: Array = []
@@ -171,6 +172,10 @@ func _ready() -> void:
 	upgrade_ui.game = self
 	ui.add_child(upgrade_ui)
 	upgrade_ui.hide()
+	stash_ui = StashUI.new()
+	stash_ui.game = self
+	ui.add_child(stash_ui)
+	stash_ui.hide()
 	shop_btn = _btn("Dükkân", Color("#e8a91c"))
 	shop_btn.anchor_left = 0.5
 	shop_btn.anchor_right = 0.5
@@ -633,8 +638,6 @@ func _build_cayir() -> void:
 	_build_ground(z, [[mill, 4.5], [pond, 9.0]] + _camp_circles(), 12.5, 1)
 	_pond(pond)
 	_castle()   # kale içinde ev yok: NPC'ler kendi tezgâhlarının arkasında durur
-	Decor.place(world, "building_well_blue", Vector3(4, 0, -3), 0.4, 3.4)
-	_add_obstacle(Vector2(4, -3), 1.2)
 	var wm := Decor.place(world, "building_windmill_blue", Vector3(mill.x, 0, mill.y), mill_a + PI, 6.5)
 	var fan := wm.find_child("building_windmill_top_fan_blue", true, false) as Node3D
 	if fan != null:
@@ -1623,6 +1626,26 @@ func open_upgrade(tab: String) -> void:
 	bag_btn.hide()
 	shop_btn.hide()
 	upgrade_ui.open(tab)
+
+
+func open_stash() -> void:
+	if dead or not playing or ui_open:
+		return
+	ui_open = true
+	_freeze_input()
+	bag_btn.hide()
+	act_btn.hide()
+	Ses.play("ui_open", -4.0, 0.0)
+	stash_ui.open()
+
+
+func close_stash() -> void:
+	ui_open = false
+	stash_ui.hide()
+	bag_btn.show()
+	update_bag_btn()
+	Ses.play("ui_close", -4.0, 0.0)
+	_save()
 
 
 func close_upgrade() -> void:

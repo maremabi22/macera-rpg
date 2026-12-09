@@ -29,11 +29,9 @@ const PLOTS := {
 	"tarla1": {"name": "Tarla 1", "pos": Vector2(-13, 3), "rot": 0.0, "cost": {"odun": 5, "gold": 20}, "kind": "field",
 		"desc": "Ürün ekebileceğin ilk tarlan."},
 	"ev": {"name": "Ev", "pos": Vector2(0, -15), "rot": 0.0, "cost": {"odun": 15, "tas": 10, "gold": 150}, "kind": "ev",
-		"desc": "Adandaki kendi evin."},
+		"desc": "Adandaki kendi evin. İçine girebilirsin; içinde eşya sandığın var."},
 	"tarla2": {"name": "Tarla 2", "pos": Vector2(-13, 12), "rot": 0.0, "cost": {"odun": 10, "tas": 2, "gold": 60}, "kind": "field",
 		"desc": "İkinci tarla: aynı anda iki ürün yetiştir."},
-	"kuyu": {"name": "Kuyu", "pos": Vector2(6, -6), "rot": 0.4, "cost": {"odun": 8, "tas": 8, "gold": 80}, "kind": "kuyu",
-		"desc": "Tatlı su kuyusu. Adanın ortasını güzelleştirir."},
 	"bahce": {"name": "Çiçek Bahçesi", "pos": Vector2(-8, -9), "rot": 0.0, "cost": {"odun": 10, "tas": 6, "gold": 120}, "kind": "bahce",
 		"desc": "Çiçekler, çitler, fenerler ve bir bank."},
 	"ambar": {"name": "Ambar", "pos": Vector2(17, -12), "rot": -0.5, "cost": {"odun": 25, "tas": 15, "gold": 400}, "kind": "ambar",
@@ -47,7 +45,7 @@ const PLOTS := {
 	"pazar": {"name": "İskele ve Pazar Tezgâhı", "pos": Vector2(10, 25), "rot": PI, "cost": {"odun": 20, "tas": 15, "gold": 500}, "kind": "pazar",
 		"desc": "Adanda kendi tezgâhın: ürünlerini köye gitmeden satarsın."},
 }
-const PLOT_ORDER := ["tarla1", "ev", "tarla2", "kuyu", "bahce", "ambar", "tarla3", "degirmen", "tarla4", "pazar"]
+const PLOT_ORDER := ["tarla1", "ev", "tarla2", "bahce", "ambar", "tarla3", "degirmen", "tarla4", "pazar"]
 
 ## Ustabaşı'nın görevleri (sırayla). type: gather / build / plant / harvest / sell / earn
 const QUESTS := [
@@ -64,9 +62,7 @@ const QUESTS := [
 	{"title": "Taş ocağı", "text": "Ev için taş lazım. Adadaki kayalara vurarak taş topla.",
 		"type": "gather", "target": "tas", "count": 10, "goal": "Taş topla", "reward": {"gold": 40}},
 	{"title": "Evini kur", "text": "Malzemeler hazırsa evini inşa et. Artık adanın sahibisin!",
-		"type": "build", "target": "ev", "count": 1, "goal": "Evini inşa et", "reward": {"gold": 100, "plots": ["tarla2", "kuyu"], "crops": ["havuc", "bugday"]}},
-	{"title": "Su lazım", "text": "Tarlalar büyüdükçe suya ihtiyaç var. Bir kuyu inşa et.",
-		"type": "build", "target": "kuyu", "count": 1, "goal": "Kuyu inşa et", "reward": {"gold": 60, "plots": ["bahce"]}},
+		"type": "build", "target": "ev", "count": 1, "goal": "Evini inşa et", "reward": {"gold": 160, "plots": ["tarla2", "bahce"], "crops": ["havuc", "bugday"]}},
 	{"title": "Bereketli toprak", "text": "Havuç ve buğday da ekebilirsin. Biraz çiftçilik yap!",
 		"type": "harvest", "target": "any", "count": 15, "goal": "Ürün hasat et", "reward": {"gold": 120, "plots": ["ambar"], "crops": ["domates", "misir"]}},
 	{"title": "Güzel bir bahçe", "text": "Evinin yanına bir çiçek bahçesi yap.",
@@ -92,13 +88,42 @@ var _t := 0.0
 
 static func fresh() -> Dictionary:
 	return {"res": {"odun": 0, "tas": 0}, "built": [], "unlocked": [], "crops": [], "fields": {}, "store": {},
-		"q": 0, "qa": false, "qp": 0, "earned": 0, "visited": false}
+		"q": 0, "qa": false, "qp": 0, "earned": 0, "visited": false, "stash": [], "chests": 1, "v2": true}
+
+## Evdeki sandık: her sandık 20 eşya alır; fazlası Tüccar'dan alınır.
+const CHEST_SLOTS := 20
+const CHEST_MAX := 5
+const CHEST_PRICE := 3000
+# ev: içine girilebilen kulübe (yerel ölçüler: genişlik x, derinlik z; kapı +z yüzünde)
+const HOUSE_W := 9.0
+const HOUSE_D := 7.0
+var house_roof: Node3D = null
+var house_front: Node3D = null
+var chest_nodes: Array = []
 
 
 func load_state(d: Dictionary) -> void:
 	st = fresh()
+	var old_v2 := d.has("v2")
 	for k in d:
 		st[k] = d[k]
+	if not old_v2:   # eski kayıt: kuyu ve "Su lazım" görevi kaldırıldı
+		var q := int(st["q"])
+		if q > 7:
+			st["q"] = q - 1
+		elif q == 7:
+			st["qp"] = 0
+		if q >= 7 and not ("bahce" in st["unlocked"]):
+			st["unlocked"].append("bahce")
+		st["built"].erase("kuyu")
+		st["unlocked"].erase("kuyu")
+		st["v2"] = true
+	st["stash"] = Array(st.get("stash", []))
+	st["chests"] = clampi(int(st.get("chests", 1)), 1, CHEST_MAX)
+
+
+func stash_cap() -> int:
+	return CHEST_SLOTS * int(st["chests"])
 
 
 static func now() -> float:
@@ -164,6 +189,9 @@ func can_pay(cost: Dictionary) -> bool:
 
 # ---------------- Dünyayı kurma ----------------
 func build_world(world: Node3D) -> void:
+	house_roof = null
+	house_front = null
+	chest_nodes.clear()
 	plot_nodes.clear()
 	crop_nodes.clear()
 	field_lbls.clear()
@@ -350,10 +378,7 @@ func _build_structure(id: String) -> Node3D:
 		"field":
 			_field(g, id)
 		"ev":
-			game._house(pos, rot, "building_home_A_blue")
-		"kuyu":
-			Decor.place(g, "building_well_blue", Vector3.ZERO, 0.0, 3.4)
-			game._add_obstacle(p2, 1.2)
+			_cabin(g)
 		"bahce":
 			_garden(g)
 		"ambar":
@@ -373,6 +398,160 @@ func _build_structure(id: String) -> Node3D:
 			_dock(game.world, Vector3(pos.x + 4.5, 0, R - 2.0), 6.0, 0.0)
 			game._merchant(pos, rot)
 	return g
+
+
+## İçine girilebilen ev: taş temel, ahşap zemin, sıvalı duvarlar, kapı boşluğu, mavi çatı.
+## İçeride yatak, masa, halı, fener ve sandıklar. Oyuncu içerideyken çatı ve ön duvar gizlenir.
+func _cabin(g: Node3D) -> void:
+	var W := HOUSE_W
+	var D := HOUSE_D
+	var H := 2.8
+	var T := 0.3
+	var wall := Color("#ecdfc3")
+	var wood := Color("#6b4423")
+	var floor_c := Color("#a8743f")
+	var B := func(size: Vector3, col: Color, pos: Vector3, par: Node3D = g) -> MeshInstance3D:
+		return game._inst(game._box(size), col, pos, par)
+	B.call(Vector3(W + 0.4, 0.3, D + 0.4), Color("#8d877b"), Vector3(0, 0.05, 0))     # taş temel
+	B.call(Vector3(W - 0.1, 0.06, D - 0.1), floor_c, Vector3(0, 0.22, 0))           # ahşap zemin
+	for i in 7:   # tahta aralıkları
+		B.call(Vector3(W - 0.2, 0.065, 0.03), Color("#7e5430"), Vector3(0, 0.225, -D / 2 + 0.5 + i * 1.0))
+	# duvarlar (arka, sol, sağ)
+	B.call(Vector3(W, H, T), wall, Vector3(0, H / 2 + 0.2, -D / 2))
+	for sx in [-1.0, 1.0]:
+		B.call(Vector3(T, H, D), wall, Vector3(sx * W / 2, H / 2 + 0.2, 0))
+		# yan pencere
+		B.call(Vector3(T + 0.06, 0.9, 1.3), Color("#2c4f7a"), Vector3(sx * W / 2, 1.7, -0.6))
+		B.call(Vector3(T + 0.1, 0.12, 1.5), wood, Vector3(sx * W / 2, 1.2, -0.6))
+		B.call(Vector3(T + 0.1, 0.12, 1.5), wood, Vector3(sx * W / 2, 2.2, -0.6))
+	# ön duvar (kapı boşluğu ortada) — içerideyken gizlenir
+	house_front = Node3D.new()
+	g.add_child(house_front)
+	var gap := 1.3
+	var side_w := W / 2 - gap
+	for sx in [-1.0, 1.0]:
+		B.call(Vector3(side_w, H, T), wall, Vector3(sx * (gap + side_w / 2), H / 2 + 0.2, D / 2), house_front)
+		B.call(Vector3(1.1, 0.8, T + 0.06), Color("#2c4f7a"), Vector3(sx * (gap + side_w / 2), 1.7, D / 2), house_front)
+		B.call(Vector3(0.14, H, T + 0.08), wood, Vector3(sx * gap, H / 2 + 0.2, D / 2), house_front)   # kapı kasası
+	B.call(Vector3(W, 0.7, T), wall, Vector3(0, H - 0.15, D / 2), house_front)                       # kapı üstü
+	B.call(Vector3(gap * 2 + 0.2, 0.14, T + 0.08), wood, Vector3(0, H - 0.5, D / 2), house_front)
+	# açık kapı kanadı (dışa açık, yolu kapatmaz)
+	var door: MeshInstance3D = B.call(Vector3(1.2, 2.1, 0.1), Color("#8a5a2b"), Vector3(-gap - 0.05, 1.25, D / 2 + 0.65))
+	door.rotation.y = PI / 2
+	# köşe direkleri ve üst kiriş
+	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		B.call(Vector3(0.36, H + 0.1, 0.36), wood, Vector3(c.x * W / 2, H / 2 + 0.25, c.y * D / 2))
+	# çatı — içerideyken gizlenir
+	house_roof = Node3D.new()
+	g.add_child(house_roof)
+	var rise := 2.0
+	var run := D / 2 + 0.5
+	var slope := sqrt(run * run + rise * rise)
+	var ang := atan2(rise, run)
+	for sz in [-1.0, 1.0]:
+		var r: MeshInstance3D = B.call(Vector3(W + 0.8, 0.2, slope), Color("#3b6fb0"), Vector3(0, H + 0.2 + rise / 2, sz * run / 2), house_roof)
+		r.rotation.x = sz * ang
+	for sx in [-1.0, 1.0]:   # üçgen alınlıklar
+		var pm := PrismMesh.new()
+		pm.size = Vector3(D, rise, 0.28)
+		var gi: MeshInstance3D = game._inst(pm, wall, Vector3(sx * W / 2, H + 0.2 + rise / 2, 0), house_roof)
+		gi.rotation.y = PI / 2
+	B.call(Vector3(W + 0.9, 0.22, 0.3), Color("#2c5590"), Vector3(0, H + 0.25 + rise, 0), house_roof)   # mahya
+	B.call(Vector3(0.6, 1.4, 0.6), Color("#8d877b"), Vector3(W / 2 - 1.5, H + rise, -1.0), house_roof)  # baca
+	# --- iç eşyalar ---
+	var y0 := 0.25
+	B.call(Vector3(3.2, 0.03, 2.2), Color("#9b2f3a"), Vector3(0, y0 + 0.01, 0.6))      # halı
+	B.call(Vector3(2.8, 0.035, 1.8), Color("#d8a84a"), Vector3(0, y0 + 0.015, 0.6))
+	# yatak (sol arka)
+	var bx := -W / 2 + 1.3
+	var bz := -D / 2 + 1.6
+	B.call(Vector3(1.6, 0.45, 2.6), wood, Vector3(bx, y0 + 0.22, bz))
+	B.call(Vector3(1.45, 0.2, 2.45), Color("#f2efe8"), Vector3(bx, y0 + 0.55, bz))
+	B.call(Vector3(1.5, 0.22, 1.5), Color("#3b6fb0"), Vector3(bx, y0 + 0.6, bz + 0.45))
+	B.call(Vector3(1.0, 0.2, 0.45), Color("#ffffff"), Vector3(bx, y0 + 0.7, bz - 0.9))
+	B.call(Vector3(1.6, 1.0, 0.14), wood, Vector3(bx, y0 + 0.5, bz - 1.3))
+	game._add_obstacle(_w2(g, Vector3(bx, 0, bz - 0.5)), 0.85)
+	game._add_obstacle(_w2(g, Vector3(bx, 0, bz + 0.6)), 0.85)
+	# masa ve tabureler (sağ ön)
+	var tx := W / 2 - 1.6
+	var tz := 1.3
+	B.call(Vector3(1.5, 0.1, 1.0), Color("#8a5a2b"), Vector3(tx, y0 + 0.85, tz))
+	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		B.call(Vector3(0.1, 0.85, 0.1), wood, Vector3(tx + c.x * 0.6, y0 + 0.42, tz + c.y * 0.38))
+	B.call(Vector3(0.2, 0.25, 0.2), Color("#e8e0d0"), Vector3(tx - 0.3, y0 + 1.02, tz))    # kupa
+	B.call(Vector3(0.45, 0.06, 0.3), Color("#c9a66b"), Vector3(tx + 0.3, y0 + 0.93, tz))   # kitap
+	for sz in [-1.0, 1.0]:
+		B.call(Vector3(0.45, 0.45, 0.45), Color("#7e5430"), Vector3(tx, y0 + 0.22, tz + sz * 0.95))
+	game._add_obstacle(_w2(g, Vector3(tx, 0, tz)), 0.8)
+	# raf (sağ duvar)
+	for k in 3:
+		B.call(Vector3(0.35, 0.06, 1.6), wood, Vector3(W / 2 - 0.35, y0 + 0.9 + k * 0.5, -1.9))
+	for k in 4:
+		var jar: MeshInstance3D = game._inst(game._cyl(0.09, 0.1, 0.25), [Color("#4cc26b"), Color("#5aa8ff"), Color("#ff6b6b"), Color("#ffd23f")][k], Vector3(W / 2 - 0.35, y0 + 1.06 + (k % 2) * 0.5, -2.4 + k * 0.32), g)
+		jar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# sıcak fener ışığı
+	var lt := OmniLight3D.new()
+	lt.light_color = Color("#ffcf8a")
+	lt.light_energy = 1.2
+	lt.omni_range = 7.0
+	lt.position = Vector3(0, 2.4, 0)
+	g.add_child(lt)
+	B.call(Vector3(0.25, 0.35, 0.25), Color("#ffd98a"), Vector3(0, H - 0.1, 0)).material_override = game._glow_mat(Color("#ffd98a"))
+	# duvar çarpışması: kapı boşluğu hariç duvar boyunca küçük engeller
+	var pts: Array[Vector3] = []
+	var x := -W / 2
+	while x <= W / 2 + 0.01:
+		pts.append(Vector3(x, 0, -D / 2))
+		if absf(x) >= gap + 0.05:
+			pts.append(Vector3(x, 0, D / 2))
+		x += 0.5
+	var z := -D / 2
+	while z <= D / 2 + 0.01:
+		pts.append(Vector3(-W / 2, 0, z))
+		pts.append(Vector3(W / 2, 0, z))
+		z += 0.5
+	for p in pts:
+		game._add_obstacle(_w2(g, p), 0.32)
+	game.map_houses.append(Vector2(g.position.x, g.position.z))
+	place_chests(g)
+
+
+## Sandıkları arka duvar boyunca dizer (sahip olunan sandık sayısı kadar).
+func place_chests(g: Node3D = null) -> void:
+	if g == null:
+		if chest_nodes.is_empty() or not is_instance_valid(chest_nodes[0]):
+			return
+		g = (chest_nodes[0] as Node3D).get_parent()
+	for c in chest_nodes:
+		if is_instance_valid(c):
+			c.queue_free()
+	chest_nodes.clear()
+	for i in int(st["chests"]):
+		var lp := Vector3(-0.6 + i * 1.1, 0.25, -HOUSE_D / 2 + 0.65)
+		var c := _chest(g, lp)
+		chest_nodes.append(c)
+		game._add_obstacle(_w2(g, lp), 0.42)
+
+
+func _chest(g: Node3D, lp: Vector3) -> Node3D:
+	var c := Node3D.new()
+	c.position = lp
+	g.add_child(c)
+	var B := func(size: Vector3, col: Color, pos: Vector3) -> MeshInstance3D:
+		return game._inst(game._box(size), col, pos, c)
+	B.call(Vector3(0.9, 0.5, 0.6), Color("#7a4a22"), Vector3(0, 0.25, 0))
+	B.call(Vector3(0.94, 0.22, 0.64), Color("#8a5a2b"), Vector3(0, 0.61, 0))
+	for sx in [-0.3, 0.3]:   # demir kuşaklar
+		B.call(Vector3(0.08, 0.74, 0.66), Color("#3a3a42"), Vector3(sx, 0.37, 0))
+	B.call(Vector3(0.96, 0.05, 0.66), Color("#3a3a42"), Vector3(0, 0.5, 0))
+	var lock: MeshInstance3D = B.call(Vector3(0.14, 0.18, 0.06), Color("#ffc94a"), Vector3(0, 0.48, 0.33))
+	lock.material_override = game._glow_mat(Color("#ffc94a"))
+	return c
+
+
+func _w2(g: Node3D, lp: Vector3) -> Vector2:
+	var wp := g.transform * lp
+	return Vector2(wp.x, wp.z)
 
 
 func _field(g: Node3D, id: String) -> void:
@@ -475,6 +654,11 @@ func _garden(g: Node3D) -> void:
 # ---------------- Her kare ----------------
 func tick(dt: float) -> void:
 	_t += dt
+	if house_roof != null and is_instance_valid(house_roof):
+		var lp: Vector3 = (house_roof.get_parent() as Node3D).to_local(game.hero.position)
+		var inside := absf(lp.x) < HOUSE_W * 0.5 + 0.3 and absf(lp.z) < HOUSE_D * 0.5 + 0.3
+		house_roof.visible = not inside
+		house_front.visible = not inside
 	for r in resources:
 		if float(r["regrow"]) > 0.0:
 			r["regrow"] = float(r["regrow"]) - dt
@@ -557,6 +741,11 @@ func hit(p: Vector3) -> bool:
 # ---------------- Yakındaki iş (alttaki düğme) ----------------
 ## [düğme yazısı, arsa/tarla kimliği] ya da [] (yakında bir şey yoksa)
 func action(p: Vector3) -> Array:
+	if built("ev"):
+		for c in chest_nodes:
+			var cp: Vector3 = (c as Node3D).global_position
+			if Vector2(p.x, p.z).distance_to(Vector2(cp.x, cp.z)) < 1.9:
+				return ["Sandık", "sandik"]
 	var best: Array = []
 	var bd := 4.2
 	for id in PLOT_ORDER:
@@ -586,6 +775,9 @@ func do_action(p: Vector3) -> void:
 	if a.is_empty():
 		return
 	var id: String = a[1]
+	if id == "sandik":
+		game.open_stash()
+		return
 	if not built(id):
 		_show_build(id)
 		return

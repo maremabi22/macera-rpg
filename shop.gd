@@ -171,6 +171,19 @@ func _fill_buy() -> void:
 		txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.get_child(0).add_sibling(txt)
 		_buy_btn(row, int(info["price"]), _buy_potion.bind(p))
+	# ada evine sandık
+	var isl = game.island
+	var nc := int(isl.st["chests"])
+	var crow := _row()
+	crow.add_child(_chest_icon())
+	var ctxt := _lbl("Sandık   (sende: %d/%d)\nAdadaki evine konur, 20 eşya daha saklarsın." % [nc, Island.CHEST_MAX], 18, Color("#ffd98a"))
+	ctxt.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	ctxt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	crow.add_child(ctxt)
+	if nc < Island.CHEST_MAX:
+		_buy_btn(crow, Island.CHEST_PRICE, _buy_chest)
+	else:
+		crow.add_child(_lbl("En fazla", 18, Color(1, 1, 1, 0.5)))
 	var sep := _lbl("Eşyalar (Sv. 1-10)  ·  güçlü eşyalar canavarlardan ve Pazar'dan çıkar", 18, Color(1, 1, 1, 0.6))
 	sep.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	buy_list.add_child(sep)
@@ -260,6 +273,34 @@ func _buy_potion(p: String) -> void:
 	hero.gold -= price
 	hero.potions[p] = int(hero.potions.get(p, 0)) + 1
 	_msg("%s alındı" % game.potion_info(p)["name"], Color("#7dff9a"))
+	game._save()
+	refresh()
+
+
+func _chest_icon() -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(64, 64)
+	c.draw.connect(func():
+		c.draw_rect(Rect2(10, 26, 44, 28), Color("#7a4a22"))
+		c.draw_rect(Rect2(8, 16, 48, 14), Color("#8a5a2b"))
+		c.draw_rect(Rect2(18, 16, 5, 38), Color("#3a3a42"))
+		c.draw_rect(Rect2(41, 16, 5, 38), Color("#3a3a42"))
+		c.draw_rect(Rect2(28, 26, 8, 10), Color("#ffc94a")))
+	return c
+
+
+func _buy_chest() -> void:
+	var isl = game.island
+	if int(isl.st["chests"]) >= Island.CHEST_MAX:
+		return
+	if hero.gold < Island.CHEST_PRICE:
+		_msg("Altının yetmiyor!", Color("#ff6b6b"))
+		return
+	hero.gold -= Island.CHEST_PRICE
+	isl.st["chests"] = int(isl.st["chests"]) + 1
+	if game.zone == "ada":
+		isl.place_chests()
+	_msg("Sandık alındı! Adadaki evinde duruyor.", Color("#7dff9a"))
 	game._save()
 	refresh()
 
