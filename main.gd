@@ -404,6 +404,66 @@ func _apply_env(z: Dictionary) -> void:
 
 
 ## Bir bölgeyi sıfırdan kurar (eski bölge silinir).
+## Karakterin etrafında soluk menzil halkası: skill/saldırı menzilini gösterir.
+var range_ring: MeshInstance3D = null
+var range_r := -1.0
+
+func ring_radius() -> float:
+	var cd: Dictionary = hero.cdata()
+	if bool(cd.get("ranged", false)):
+		return float(cd["reach"])
+	return 9.0 if hero.cls == "suikastci" else 5.0   # Gölge Adımı / Yer Sarsıntısı menzili
+
+
+func _update_range_ring() -> void:
+	var show := playing and not dead and hero != null and zone != "ada"
+	if range_ring == null:
+		if not show:
+			return
+		range_ring = MeshInstance3D.new()
+		range_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.vertex_color_use_as_albedo = true
+		m.no_depth_test = true
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.render_priority = -10
+		range_ring.material_override = m
+		add_child(range_ring)
+	range_ring.visible = show
+	if not show:
+		return
+	var r := ring_radius()
+	if not is_equal_approx(r, range_r):
+		range_r = r
+		range_ring.mesh = _ring_mesh(r)
+	range_ring.position = Vector3(hero.position.x, hero.position.y + 0.08, hero.position.z)
+
+
+## İnce halka + içinde çok soluk bir bant (kenara doğru kaybolur).
+func _ring_mesh(r: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 112
+	var bands := [[r - 0.05, r + 0.05, Color(1, 1, 1, 0.26), Color(1, 1, 1, 0.26)],
+		[r - 0.6, r - 0.05, Color(0.7, 0.85, 1.0, 0.0), Color(0.7, 0.85, 1.0, 0.07)]]
+	for b in bands:
+		for i in n:
+			var a0 := TAU * i / n
+			var a1 := TAU * (i + 1) / n
+			var d0 := Vector3(sin(a0), 0, cos(a0))
+			var d1 := Vector3(sin(a1), 0, cos(a1))
+			var ri: float = b[0]
+			var ro: float = b[1]
+			var ci: Color = b[2]
+			var co: Color = b[3]
+			for v in [[d0 * ri, ci], [d0 * ro, co], [d1 * ro, co], [d0 * ri, ci], [d1 * ro, co], [d1 * ri, ci]]:
+				st.set_color(v[1])
+				st.add_vertex(v[0])
+	return st.commit()
+
+
 func _load_zone(z: String) -> void:
 	kk.zone = z
 	kk.note("bölge yükleniyor: " + z)
@@ -1551,7 +1611,7 @@ func set_path(p: String) -> void:
 	hero.path = p
 	hero.skill_pts.clear()
 	hero.swing_time = float(hero.cdata()["swing"])
-	Items.weapon_cls = hero.wcls()
+	Items.weapon_cls = hero.real_wcls()
 	hero.apply_gear()
 	for i in 3:
 		skill_cd[i] = 0.0
@@ -2629,6 +2689,7 @@ func _process(dt: float) -> void:
 	for fm in fade_mats:
 		fm.set_shader_parameter("hero_pos", hero.position)
 		fm.set_shader_parameter("cam_pos", cam.position)
+	_update_range_ring()
 	kk.tick(15)
 	if Engine.get_process_frames() % 30 == 0:
 		kk.info = "%s · canavar %d · mermi %d · düğüm %d · fps %d" % [hero.wcls(), monsters.size(), projectiles.size(),
@@ -4024,7 +4085,7 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 	hero.level = lv
 	hero.xp = x
 	hero.points = pts.duplicate()
-	Items.weapon_cls = hero.wcls()
+	Items.weapon_cls = hero.real_wcls()
 	for i in 3:
 		skill_cd[i] = 0.0
 	hero.bag = bag

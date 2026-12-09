@@ -217,3 +217,6 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Kuyular kaldırıldı (köy meydanı ve ada). Adadaki "Su lazım" görevi çıkarıldı; eski kayıtlar otomatik düzeltilir.
 - Ada evi baştan yapıldı: içine girilebilir (kapı boşluğu, duvar çarpışması), içeride yatak, masa, raf, halı ve fener; içerideyken çatı ve ön duvar gizlenir.
 - Sandık: ev içinde arka duvar boyunca durur, her biri 20 eşya alır. Dokununca eşya çantadan sandığa / sandıktan çantaya taşınır. Ek sandık Tüccar'dan 500 altın (en fazla 5). Sandıklar sadece evin içinde.
+- Karakterin etrafında soluk menzil halkası (uzak sınıflarda saldırı menzili, Savaşçı 5 m, Suikastçı 9 m); adada gizli.
+- Eşya simgeleri GM görünümünden etkilenmez (asıl sınıf kullanılır); okçunun silah simgesi artık yay.
+- Çanta kutucukları yenilendi: nadirlik renginde geçiş ve hale, nadirden itibaren ışınlar, köşe süsleri; destansı ve efsanevide dönen ışın, parıltı süpürmesi, dış parlama; efsanevide altın köşe taşları ve yanıp sönen yıldızlar.

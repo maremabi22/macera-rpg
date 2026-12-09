@@ -133,21 +133,28 @@ func _build(it: Dictionary) -> Node3D:
 	var m: Node3D
 	match slot:
 		"silah":
-			var shape: Array = Hero.WEAPON_SHAPES.get(cls, Hero.WEAPON_SHAPES["savasci"])[clampi(r, 0, 4)]
-			m = _scene("res://models/items/%s.gltf" % shape[0])
-			m.rotation = Vector3(0, 0.5, -PI / 4)
+			if cls == "okcu":
+				var bw := Bow.build(r, 30)
+				bw.rotation.y = PI / 2    # yayın kavsi yandan görünsün
+				m = Node3D.new()
+				m.add_child(bw)
+				m.rotation.z = -PI / 4    # çapraz dursun
+			else:
+				var shape: Array = Hero.WEAPON_SHAPES.get(cls, Hero.WEAPON_SHAPES["savasci"])[clampi(r, 0, 4)]
+				m = _scene("res://models/items/%s.gltf" % shape[0])
+				m.rotation = Vector3(0, 0.5, -PI / 4)
 		"kask":
 			match cls:
 				"buyucu":
 					m = _part("Mage", "Mage_Hat")
-				"suikastci":
+				"suikastci", "okcu":
 					m = _part("Rogue_Hooded", "Rogue_Head_Hooded")
 				_:
 					m = _part("Knight", "Knight_Helmet")
 			m.rotation = Vector3(0.15, 0.6, 0)
 		"zirh":
-			var cape: String = {"buyucu": "Mage_Cape", "suikastci": "Rogue_Cape", "destek": "Mage_Cape"}.get(cls, "Knight_Cape")
-			var who: String = {"buyucu": "Mage", "suikastci": "Rogue", "destek": "Mage"}.get(cls, "Knight")
+			var cape: String = {"buyucu": "Mage_Cape", "suikastci": "Rogue_Cape", "okcu": "Rogue_Cape", "destek": "Mage_Cape"}.get(cls, "Knight_Cape")
+			var who: String = {"buyucu": "Mage", "suikastci": "Rogue", "okcu": "Rogue", "destek": "Mage"}.get(cls, "Knight")
 			m = _part(who, cape)
 			m.rotation = Vector3(0.1, PI - 0.5, 0)
 		"eldiven":
@@ -159,7 +166,7 @@ func _build(it: Dictionary) -> Node3D:
 		_:
 			m = _ring(r)
 	root.add_child(m)
-	if slot in ["silah", "kask", "zirh"]:
+	if slot in ["silah", "kask", "zirh"] and not (slot == "silah" and cls == "okcu"):
 		_tint(m, r, 0.3 if slot != "zirh" else 0.7)
 	return root
 
@@ -202,7 +209,7 @@ func _fit(model: Node3D) -> void:
 
 
 func _visuals(n: Node, out: Array = []) -> Array:
-	if n is VisualInstance3D:
+	if n is GeometryInstance3D:   # ışıklar sayılmaz (yayın ışığı simgeyi küçültüyordu)
 		out.append(n)
 	for c in n.get_children():
 		_visuals(c, out)

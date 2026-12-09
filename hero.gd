@@ -135,6 +135,11 @@ func is_archer() -> bool:
 func wcls() -> String:
 	return "okcu" if is_archer() else cls
 
+## Eşya simgeleri ve adları için oyuncunun asıl sınıfı (GM görünümü açıkken de değişmez).
+func real_wcls() -> String:
+	var c := gm_prev_cls if gm and gm_prev_cls != "" else cls
+	return "okcu" if c == "suikastci" and path == "okcu" else c
+
 # --- yetenek puanları (skill sayfası) ---
 func skill_points_total() -> int:
 	return maxi(0, level - 2)
@@ -975,7 +980,7 @@ func set_gm(on: bool) -> void:
 	elif gm_prev_cls != "":
 		cls = gm_prev_cls
 	swing_time = float(cdata()["swing"])
-	Items.weapon_cls = wcls()
+	Items.weapon_cls = real_wcls()
 	# modeli baştan kur (GM: dev Barbar)
 	wing_node = null
 	weapons.clear()
