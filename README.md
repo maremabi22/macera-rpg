@@ -205,3 +205,7 @@ Android için yapılmış, yukarıdan çapraz kameralı bir 3D aksiyon RPG oyunu
 - Kağıt eşyanın kalitesine göre: Sıradan 100, Sağlam 400, Nadir 1200, Destansı 3000, Efsanevi 8000 altın.
 - Şans Taşı (Rün Ustası, 2000 altın): +5 ve sonrası basmalarda başarıya +%10 ekler (ör. %50 → %60).
 - GM panelinde "GM görünümü" düğmesi: kapatınca GM hesabıyla kendi karakterinle oynarsın; panel ve komutlar kalır.
+- Kayıt güvenli yazılır (önce geçici dosya, eskisi .bak yedek); bozulursa yedekten açılır.
+- "Maceraya başla" kayıtlı karakter varsa onay ister (tek kayıt yeri var).
+- GM görünümündeyken asıl sınıf kaydedilir.
+- Erkek Suikastçı kask takınca kız yüzlü kapüşon çıkmıyor; menüde seçilen karakter öne çıkıyor.

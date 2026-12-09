@@ -306,7 +306,7 @@ func _build_head() -> void:
 		heads["normal"] = _borrow_skinned("Rogue" if girl else "Mage", want)
 	else:
 		heads["normal"] = sk.get_node(head_name)
-	if cls == "suikastci":
+	if cls == "suikastci" and girl:   # kapüşonlu kafa kız yüzlü: erkekte kullanılmaz
 		heads["hood"] = _borrow_skinned("Rogue_Hooded", "Rogue_Head_Hooded")
 		heads["hood"].visible = false
 	# sınıfın kaskı, pelerini ve şapkası

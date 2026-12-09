@@ -3755,7 +3755,7 @@ func _build_menu(ui: CanvasLayer) -> void:
 	name_edit.add_theme_stylebox_override("focus", _style(Color("#263049")))
 	vb.add_child(name_edit)
 	var start := _btn("Maceraya başla", Color("#4cc26b"))
-	start.pressed.connect(_start_new)
+	start.pressed.connect(_ask_new)
 	vb.add_child(start)
 	btn_cont = _btn("Devam et", Color("#3a8ee6"))
 	btn_cont.pressed.connect(_continue)
@@ -3852,6 +3852,60 @@ func _select_gender(g: String) -> void:
 	_paint_btn(btn_f, GOLD if g == "kiz" else Color("#3a4152"))
 	if preview.has(g):
 		preview[g].hop = 0.5
+	# seçilen öne çıkar, diğeri geri çekilir
+	for k in preview:
+		var sel: bool = k == g
+		var side := -1.0 if k == "erkek" else 1.0
+		var tw := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(preview[k], "position", Vector3(side * (1.0 if sel else 1.5), 0, 2.5 if sel else 1.4), 0.35)
+		tw.parallel().tween_property(preview[k], "scale", Vector3.ONE * (1.0 if sel else 0.88), 0.35)
+
+
+var new_confirm: Control
+
+## Kayıtlı karakter varsa yeni karakterden önce sor: tek kayıt yeri var, eskisi silinir.
+func _ask_new() -> void:
+	if str(saved.get("name", "")) == "":
+		_start_new()
+		return
+	if new_confirm != null:
+		new_confirm.queue_free()
+	new_confirm = ColorRect.new()
+	(new_confirm as ColorRect).color = Color(0, 0, 0, 0.6)
+	new_confirm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(new_confirm)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	new_confirm.add_child(cc)
+	var panel := PanelContainer.new()
+	var sb := _style(Color(0.09, 0.1, 0.15, 0.98))
+	sb.set_corner_radius_all(20)
+	sb.set_content_margin_all(24)
+	panel.add_theme_stylebox_override("panel", sb)
+	cc.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	panel.add_child(vb)
+	vb.add_child(_lbl("Yeni karakter?", 30, Color("#ffd23f")))
+	var t := _lbl("Kayıtlı karakterin silinecek:\n%s (%s, Sv. %d)\n\nEski karakterle oynamak için \"Devam et\"e bas." % [saved["name"],
+		Classes.get_data(str(saved.get("cls", "savasci")))["name"], int(saved.get("level", 1))], 22, Color.WHITE)
+	vb.add_child(t)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	vb.add_child(hb)
+	var yes := _btn("Evet, yeni başla", Color("#c0392b"))
+	yes.custom_minimum_size = Vector2(250, 58)
+	yes.pressed.connect(func():
+		new_confirm.queue_free()
+		new_confirm = null
+		_start_new())
+	hb.add_child(yes)
+	var no := _btn("Vazgeç", Color("#3a8ee6"))
+	no.custom_minimum_size = Vector2(250, 58)
+	no.pressed.connect(func():
+		new_confirm.queue_free()
+		new_confirm = null)
+	hb.add_child(no)
 
 
 func _start_new() -> void:
@@ -3931,9 +3985,32 @@ func _begin(g: String, nm: String, lv: int, x: int, bag: Array, gear: Dictionary
 
 
 # ---------------- Kayıt ----------------
+## Kaydı güvenli yazar: önce geçici dosyaya, sonra eskisini yedekleyip yerine koyar.
+## Oyun yazma sırasında kapanırsa (donma, pil) kayıt bozulmaz; en kötü yedek kalır.
+func _write_save(cf: ConfigFile) -> void:
+	var tmp := SAVE_PATH + ".tmp"
+	if cf.save(tmp) != OK:
+		return
+	var chk := ConfigFile.new()
+	if chk.load(tmp) != OK:
+		return
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(SAVE_PATH + ".bak")
+		DirAccess.rename_absolute(SAVE_PATH, SAVE_PATH + ".bak")
+	DirAccess.rename_absolute(tmp, SAVE_PATH)
+
+
+## Kayıt dosyasını açar; bozuksa ya da yoksa yedeğe bakar.
+func _open_save(cf: ConfigFile) -> bool:
+	for p in [SAVE_PATH, SAVE_PATH + ".tmp", SAVE_PATH + ".bak"]:
+		if FileAccess.file_exists(p) and cf.load(p) == OK and str(cf.get_value("k", "name", "")) != "":
+			return true
+	return false
+
+
 func _load() -> void:
 	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) == OK:
+	if _open_save(cf):
 		saved = {
 			"name": cf.get_value("k", "name", ""),
 			"gender": cf.get_value("k", "gender", "erkek"),
@@ -3966,7 +4043,8 @@ func _save(force := false) -> void:
 	cf.set_value("k", "bag", hero.bag)
 	cf.set_value("k", "gear", hero.gear)
 	cf.set_value("k", "zone", zone)
-	cf.set_value("k", "cls", hero.cls)
+	# GM görünümündeyken sınıf geçici olarak savaşçıdır; asıl sınıf kaydedilir
+	cf.set_value("k", "cls", hero.gm_prev_cls if hero.gm and hero.gm_prev_cls != "" else hero.cls)
 	cf.set_value("k", "points", hero.points)
 	cf.set_value("k", "path", hero.path)
 	cf.set_value("k", "skills", hero.skill_pts)
@@ -3977,7 +4055,7 @@ func _save(force := false) -> void:
 	cf.set_value("k", "potions", hero.potions)
 	cf.set_value("k", "island", island.st)
 	cf.set_value("k", "saved_at", Time.get_unix_time_from_system())
-	cf.save(SAVE_PATH)
+	_write_save(cf)
 	Online.push(cf.encode_to_text(), force)
 
 
@@ -3993,7 +4071,7 @@ var _account_from_settings := false
 ## Telefondaki kayıt dosyasının metni (yoksa "").
 func local_save_text() -> String:
 	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) != OK:
+	if not _open_save(cf):
 		return ""
 	return cf.encode_to_text()
 
@@ -4029,7 +4107,7 @@ func apply_cloud_save(text: String) -> void:
 	var cf := ConfigFile.new()
 	if cf.parse(text) != OK:
 		return
-	cf.save(SAVE_PATH)
+	_write_save(cf)
 	if playing:
 		# oyun sürerken: oyunu baştan aç, menüden "Devam et" ile buluttaki karakterle devam edilir
 		playing = false
