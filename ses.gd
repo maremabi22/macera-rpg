@@ -12,6 +12,7 @@ const MUSIC := {
 	"menu": ["menu"],
 	"cayir": ["koy", "cayir"],
 	"orman": ["orman"],
+	"dag": ["orman"],
 	"zindan": ["zindan"],
 	"boss": ["boss"],
 }
@@ -59,7 +60,7 @@ func _ready() -> void:
 	add_child(_mus)
 	_amb = AudioStreamPlayer.new()
 	_amb.bus = "Efekt"
-	_amb.finished.connect(func(): if _amb_key in ["orman", "zindan"]: _amb.play())
+	_amb.finished.connect(func(): if _amb_key in ["orman", "dag", "zindan"]: _amb.play())
 	add_child(_amb)
 	_load_settings()
 
@@ -135,7 +136,7 @@ func ambience(key: String) -> void:
 	_bird_t = 2.0
 	var f := ""
 	match key:
-		"orman":
+		"orman", "dag":
 			f = "amb_wind"
 		"zindan":
 			f = "amb_cave"

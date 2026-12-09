@@ -12,6 +12,7 @@ var flock_dir := Vector3.RIGHT
 var flock_t := 0.0
 var bats: Array = []      # yarasalar: {"node", "wings", "a", "r", "h", "spd"}
 var motes: CPUParticles3D
+var snow: CPUParticles3D   # Karlı Dağlar'da yağan kar
 var _t := 0.0
 
 const BUTTERFLY_COLS := [Color("#ffd23f"), Color("#ff8ad8"), Color("#8ad8ff"), Color("#ffffff"), Color("#ff9a3c"), Color("#c3a0ff")]
@@ -32,6 +33,8 @@ func setup(z: String, center: Vector3) -> void:
 		_new_flock(center)
 	elif z == "orman":
 		motes = _motes(Color("#d8ff7a"), 70, 0.07, Vector3(17, 1.4, 17), 1.4)
+	elif z == "dag":
+		snow = _snowfall()
 	else:
 		motes = _motes(Color("#bfb6c8"), 45, 0.035, Vector3(12, 2.0, 12), 1.8)
 		for i in 4:
@@ -56,6 +59,8 @@ func tick(dt: float, hero_pos: Vector3) -> void:
 		_flap(b["wings"], _t * 16.0 + a, 0.9)
 	if motes != null:
 		motes.global_position = hero_pos + Vector3(0, 1.0, 0)
+	if snow != null:
+		snow.global_position = hero_pos + Vector3(0, 9.0, -2.0)
 
 
 # ---------------- kelebekler ----------------
@@ -285,5 +290,35 @@ func _motes(col: Color, amount: int, size: float, box: Vector3, life: float) -> 
 	g.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.75, 1.0])
 	g.colors = PackedColorArray([Color(col, 0.0), Color(col, 1.0), Color(col, 0.3), Color(col, 1.0), Color(col, 0.0)])
 	p.color_ramp = g
+	add_child(p)
+	return p
+
+
+## Kar yağışı: kahramanın üstünde, yavaşça salınarak düşen kar taneleri.
+func _snowfall() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 260
+	p.lifetime = 4.5
+	p.preprocess = 4.0
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(18, 0.5, 15)
+	p.direction = Vector3(0.15, -1, 0)
+	p.spread = 12.0
+	p.gravity = Vector3(0, -0.6, 0)
+	p.initial_velocity_min = 1.4
+	p.initial_velocity_max = 2.4
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.3
+	var q := QuadMesh.new()
+	q.size = Vector2(0.09, 0.09)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1, 1, 1, 0.85)
+	q.material = m
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	return p

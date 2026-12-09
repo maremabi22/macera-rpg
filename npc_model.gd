@@ -13,6 +13,7 @@ const SPEC := {
 	"ustabasi": {"base": "Barbarian", "tex": "npc_ustabasi", "show": ["1H_Axe"], "extra": "hard_hat"},
 	"pazarci": {"base": "Rogue", "tex": "npc_pazarci", "show": ["Rogue_Cape"], "extra": "turban"},
 	"runcu": {"base": "Mage", "tex": "npc_runcu", "show": ["Mage_Hat", "1H_Wand", "Mage_Cape"], "extra": ""},
+	"rehber": {"base": "Barbarian", "tex": "npc_rehber", "show": ["1H_Axe"], "extra": "fur_hat"},
 }
 
 var rig: Node3D
@@ -54,6 +55,8 @@ func setup(id: String, rot: float) -> void:
 			_hat_on("Barbarian_Hat", "straw")
 		"hard_hat":
 			_hat_on("Barbarian_Hat", "hard")
+		"fur_hat":
+			_hat_on("Barbarian_Hat", "fur")
 		"turban":
 			_turban()
 	var a := ap.get_animation("Idle")
@@ -120,6 +123,21 @@ func _hat_on(slot: String, kind: String) -> void:
 	var h := Node3D.new()
 	at.add_child(h)
 	match kind:
+		"fur":  # kürk kalpak ve ponpon
+			var fc := CylinderMesh.new()
+			fc.top_radius = 0.4
+			fc.bottom_radius = 0.46
+			fc.height = 0.42
+			_mi(fc, Color("#7a5a3e"), Vector3(0, 0.66, 0), h)
+			var rim := CylinderMesh.new()
+			rim.top_radius = 0.5
+			rim.bottom_radius = 0.5
+			rim.height = 0.16
+			_mi(rim, Color("#f2f0ea"), Vector3(0, 0.5, 0), h)
+			var pom := SphereMesh.new()
+			pom.radius = 0.14
+			pom.height = 0.28
+			_mi(pom, Color("#f2f0ea"), Vector3(0, 0.92, 0), h)
 		"straw":  # geniş hasır şapka
 			var brim := CylinderMesh.new()
 			brim.top_radius = 0.72

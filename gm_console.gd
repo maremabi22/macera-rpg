@@ -8,7 +8,7 @@ var log_lbl: RichTextLabel
 var lines: Array[String] = []
 var history: Array[String] = []
 
-const ZONE_ALIAS := {"ada": "ada", "adam": "ada", "cayir": "cayir", "yesil_cayir": "cayir", "orman": "orman", "karanlik_orman": "orman",
+const ZONE_ALIAS := {"ada": "ada", "adam": "ada", "cayir": "cayir", "yesil_cayir": "cayir", "orman": "orman", "karanlik_orman": "orman", "dag": "dag", "karli_daglar": "dag", "buzmagara": "buzmagara", "buz_magarasi": "buzmagara",
 	"magara": "magara", "sumuk_magarasi": "magara", "magma_magarasi": "magara", "yuva": "yuva", "orumcek_yuvasi": "yuva", "kemik_yuvasi": "yuva"}
 const MOB_ALIAS := {"sumuk": "sumuk", "tavsan": "tavsan", "mantar": "mantar", "kaplumbaga": "kaplumbaga",
 	"kurt": "kurt", "orumcek": "orumcek", "zmantar": "zmantar", "zehirli_mantar": "zmantar", "zehir": "zmantar",

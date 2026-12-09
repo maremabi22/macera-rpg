@@ -67,7 +67,51 @@ static func _build(kind: String) -> ArrayMesh:
 			_spirit_tree(st, rng, Color("#12304a"), Color("#3fa0c8"), Color("#d0a0ff"), Color("#6fe8ff"))
 		"mt_mantar":
 			_mushroom_tree(st, rng)
+		"mt_kar_cam":
+			_snow_pine(st, rng)
+		"mt_buz":
+			_ice_tree(st, rng)
 	return st.commit()
+
+
+## Karlı Çam: koyu yeşil katlar, her katın üstünde kar örtüsü.
+static func _snow_pine(st: SurfaceTool, rng: RandomNumberGenerator) -> void:
+	var bark := Color("#4a3426")
+	_trunk(st, 1.4, 0.28, 0.05, bark.darkened(0.2), bark)
+	var y := 1.0
+	var dark := Color("#173a2c")
+	var green := Color("#2f5e44")
+	var snow := Color("#e8f2ff")
+	for i in 5:
+		var r := 2.0 - i * 0.34
+		var h := r * 1.2
+		var rot := i * 0.7 + rng.randf()
+		_cone(st, Vector3(0, y, 0), r, h, dark, green, 10, rot)
+		_cone(st, Vector3(0, y + h * 0.42, 0), r * 0.62, h * 0.6, snow.darkened(0.08), snow, 10, rot + 0.3)
+		y += h * 0.55
+	_cone(st, Vector3(0, y, 0), 0.35, 0.6, snow, Color.WHITE, 8, 0.0)
+
+
+## Buz Ağacı: solgun gövde, dallarda parlayan buz kristalleri.
+static func _ice_tree(st: SurfaceTool, rng: RandomNumberGenerator) -> void:
+	var bark := Color("#9aa8b8")
+	var h := rng.randf_range(3.0, 3.6)
+	var top := _trunk(st, h, 0.32, rng.randf_range(0.3, 0.6), bark.darkened(0.25), bark.lightened(0.1))
+	var ice := Color("#7fe0ff")
+	for i in 5:
+		var a := i * TAU / 5.0 + rng.randf() * 0.5
+		var from := Vector3(0.3, h * (0.5 + i * 0.08), 0)
+		var to := from + Vector3(sin(a) * 1.3, 1.0, cos(a) * 1.3)
+		_cyl(st, from, to, 0.09, 0.04, bark.darkened(0.1), bark)
+		G = 0.55
+		_cone(st, to - Vector3(0, 0.1, 0), 0.22, rng.randf_range(0.7, 1.1), ice.darkened(0.3), ice.lightened(0.4), 6, a)
+		G = 0.0
+	G = 0.7
+	for i in 4:
+		var a := i * TAU / 4.0
+		_cone(st, top + Vector3(sin(a) * 0.3, -0.2, cos(a) * 0.3), 0.25, rng.randf_range(1.0, 1.6), ice.darkened(0.25), Color("#e8fcff"), 6, a)
+	_cone(st, top, 0.3, 1.9, ice.darkened(0.2), Color.WHITE, 6, 0.0)
+	G = 0.0
 
 
 # ---------------- Ağaç biçimleri ----------------

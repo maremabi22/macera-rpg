@@ -312,6 +312,17 @@ const ZONES := {
 		"ambient": "#4a4560", "sun": 0.12, "sky_top": "#050508", "sky_hor": "#0c0c12",
 		"mobs": ["sumuk", "sumuk", "mantar"], "lv": [5, 7], "boss": "kral_sumuk", "boss_lv": 8, "deco": "#ff7a2e",
 	},
+	"dag": {
+		"name": "Karlı Dağlar", "sub": "Seviye 20–30 bölgesi", "min_lvl": 20,
+		"ground": "#aebfd2", "patch": "#8ea4bc", "dirt": "#7a8696", "speck": "#ffffff", "fog": 0.0045, "fog_col": "#b8c8dc",
+		"ambient": "#6f84ac", "sun": 0.78, "sun_col": "#e6eeff", "sky_top": "#4a76b4", "sky_hor": "#d0dcea",
+	},
+	"buzmagara": {
+		"name": "Buz Mağarası", "sub": "Zindan  ·  Seviye 25–28", "min_lvl": 25, "dungeon": true, "parent": "dag",
+		"ground": "#1b2432", "patch": "#0e1520", "dirt": "#6a8098", "wall": "#4d6480", "fog": 0.012,
+		"ambient": "#4d6488", "sun": 0.15, "sky_top": "#04070c", "sky_hor": "#0a1018",
+		"mobs": ["buzruh", "buzruh", "buzkurt", "trol"], "lv": [25, 27], "boss": "buzdevi", "boss_lv": 28, "deco": "#7fe0ff",
+	},
 	"yuva": {
 		"name": "Kemik Yuvası", "sub": "Zindan  ·  Seviye 15–18", "min_lvl": 15, "dungeon": true, "parent": "orman",
 		"ground": "#17121b", "patch": "#0b080e", "dirt": "#5c5068", "wall": "#3d3346", "fog": 0.012,
@@ -509,6 +520,9 @@ func _load_zone(z: String) -> void:
 	elif z == "orman":
 		_build_orman()
 		_spawn_monsters()
+	elif z == "dag":
+		_build_dag()
+		_spawn_monsters()
 	elif z == "ada":
 		clear_r = 0.0
 		paths = []
@@ -544,6 +558,8 @@ func zone_spawn() -> Vector3:
 		return Vector3(0, 0, 29)
 	if zone == "orman":
 		return Vector3(-100, 0, 3)
+	if zone == "dag":
+		return Vector3(0, 0, -96)
 	if is_dungeon():
 		return Vector3.ZERO
 	return Vector3.ZERO
@@ -731,12 +747,12 @@ func _build_cayir() -> void:
 
 func _build_orman() -> void:
 	clear_r = 9.0
-	paths = [[-PI / 2, 0.0, 112.0], [0.0, 8.0, 70.0], [PI * 0.75, 8.0, 62.0]]
+	paths = [[-PI / 2, 0.0, 112.0], [0.0, 8.0, 112.0], [PI * 0.75, 8.0, 62.0]]
 	var z: Dictionary = ZONES["orman"]
 	var grave := Vector2(sin(1.1), cos(1.1)) * 36.0
 	terrain_amp = 3.6
 	flats = [[Vector2.ZERO, 10.0], [Vector2(-101, -2), 13.0], [grave, 10.0], [Vector2(-112, 0), 6.0],
-		[Vector2(sin(PI * 0.75), cos(PI * 0.75)) * 62.0, 6.0]]
+		[Vector2(sin(PI * 0.75), cos(PI * 0.75)) * 62.0, 6.0], [Vector2(0, 112), 6.0]]
 	_plan_camps(CAMPS_ORMAN, [[grave, 9.0], [Vector2(-101, -2), 14.0], [Vector2.ZERO, 8.0]])
 	_build_ground(z, [[Vector2(-101, -2), 7.5], [grave, 7.0]] + _camp_circles(), 8.0, 0)
 	# orman ortasında eski taş halka ve parlayan rün dairesi
@@ -754,6 +770,7 @@ func _build_orman() -> void:
 	world.add_child(rc)
 	_gate(Vector3(-112.0, 0, 0), -PI / 2, "cayir")
 	_gate(Vector3(sin(PI * 0.75), 0, cos(PI * 0.75)) * 62.0, PI * 0.75, "yuva", "cave")
+	_gate(Vector3(0, 0, 112.0), 0.0, "dag")
 	# avcı kampı
 	_campfire(Vector3(-101, 0, -3.5))
 	_merchant(Vector3(-96.5, 0, -5.5), -0.4)
@@ -775,6 +792,115 @@ func _build_orman() -> void:
 		k += 1
 	_graveyard(grave)
 	_build_forest()
+
+
+## Karlı Dağlar: ortada Dağ Rehberi'nin kampı, doğuda donmuş göl, kuzeydoğuda Buz Mağarası.
+func _build_dag() -> void:
+	clear_r = 10.0
+	var cave_a := 0.65
+	var lake_a := PI * 1.45
+	var lake := Vector2(sin(lake_a), cos(lake_a)) * 46.0
+	paths = [[PI, 0.0, 112.0], [cave_a, 8.0, 66.0], [lake_a, 8.0, 34.0]]
+	var z: Dictionary = ZONES["dag"]
+	terrain_amp = 5.2
+	flats = [[Vector2.ZERO, 12.0], [lake, 13.0], [Vector2(0, -112), 6.0], [Vector2(sin(cave_a), cos(cave_a)) * 66.0, 6.0]]
+	_plan_camps(CAMPS_DAG, [[lake, 13.0], [Vector2.ZERO, 10.0]])
+	_build_ground(z, [[Vector2.ZERO, 7.5]] + _camp_circles(), 9.0, 0)
+	_frozen_lake(lake)
+	_gate(Vector3(0, 0, -112.0), PI, "orman")
+	_gate(Vector3(sin(cave_a), 0, cos(cave_a)) * 66.0, cave_a, "buzmagara", "cave")
+	# Dağ Rehberi'nin kampı
+	_campfire(Vector3(0, 0, 0))
+	_npc("rehber", Vector3(3.6, 0, -2.8), -0.9)
+	_merchant(Vector3(-4.5, 0, 3.5), 2.3)
+	Decor.place(world, "tent", Vector3(-4.0, 0, -5.5), 0.6, 5.5)
+	_add_obstacle(Vector2(-4.0, -5.5), 1.5)
+	Decor.place(world, "crate_A_big", Vector3(5.5, 0, 3.0), 0.4, 4.5)
+	_add_obstacle(Vector2(5.5, 3.0), 0.5)
+	Decor.place(world, "barrel", Vector3(6.3, 0, 2.0), 0.0, 4.5)
+	_add_obstacle(Vector2(6.3, 2.0), 0.45)
+	# orman kapısına giden yolda fenerler
+	var k := 0
+	for d in range(20, 104, 16):
+		var s := 1.0 if k % 2 == 0 else -1.0
+		var lp := Vector3(2.6 * s, 0, -float(d))
+		Decor.place(world, "post_lantern", lp, PI / 2 * s, 1.0)
+		_add_obstacle(Vector2(lp.x, lp.z), 0.3)
+		_lamp(lp + Vector3(-0.8 * s, 2.6, 0), Color("#9fd8ff"), 1.2, 7.0)
+		k += 1
+	# yer yer parlayan buz kristali kümeleri
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9091
+	for i in 14:
+		var a := rng.randf() * TAU
+		var p := Vector2(sin(a), cos(a)) * rng.randf_range(16.0, 112.0)
+		if _near_path(p, 4.0) or _in_camp(p, 0.5) or p.distance_to(lake) < 12.0:
+			continue
+		_ice_cluster(p, rng)
+	_plant_trees(SNOW_TREES, 200, 13.0, Color.WHITE, Color("#dfe8f2"))
+	_build_border(Color("#e2ecf6"), Color("#eef4fa"))
+	_rocks(70, Color("#c9d4e2"))
+	_dots(320, [Color("#ffffff"), Color("#bff4ff")], 0.07, 0.05, true)
+	_grass(1800, Color("#6f8578"), Color("#e4f0ee"))
+
+
+const SNOW_TREES := [["mt_kar_cam", 0.72, 0.9, 1.4, 0.4, 0.001], ["mt_buz", 0.86, 0.85, 1.2, 0.4, 0.0015],
+	["tree_dead_medium", 1.0, 1.0, 1.3, 0.35, 0.0]]
+
+
+## Donmuş göl: parlak buz yüzeyi, kenarlarında kar yığınları ve kırık buz parçaları.
+func _frozen_lake(c: Vector2) -> void:
+	var ice := MeshInstance3D.new()
+	ice.mesh = _disc(9.0)
+	var im := StandardMaterial3D.new()
+	im.albedo_color = Color("#9fd2ee")
+	im.roughness = 0.05
+	im.metallic = 0.3
+	im.emission_enabled = true
+	im.emission = Color("#5fb8e8")
+	im.emission_energy_multiplier = 0.15
+	ice.material_override = im
+	ice.position = Vector3(c.x, 0.05, c.y)
+	ice.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(ice)
+	for i in 6:   # buz çatlakları
+		var a := i * TAU / 6.0 + 0.3
+		var cr := _inst(_box(Vector3(0.06, 0.02, 5.0 + (i % 3))), Color("#e8f8ff"), Vector3(c.x, 0.07, c.y) + Vector3(sin(a), 0, cos(a)) * 2.6)
+		cr.rotation.y = a
+	for i in 16:   # kenarda kar yığınları
+		var a := i * TAU / 16.0
+		var p := Vector3(c.x, 0, c.y) + Vector3(sin(a), 0, cos(a)) * 9.4
+		_inst(_disc(0.9 + (i % 3) * 0.3), Color("#f4f8fc"), p + Vector3(0, 0.12, 0)).scale = Vector3(1, 1, 1)
+	keep_clear.append([c, 12.0])
+	var sgn := Label3D.new()
+	sgn.text = "Donmuş Göl"
+	sgn.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sgn.font_size = 48
+	sgn.outline_size = 12
+	sgn.pixel_size = 0.0085
+	sgn.modulate = Color("#cfefff")
+	sgn.position = Vector3(c.x, 2.6, c.y)
+	world.add_child(sgn)
+
+
+func _ice_cluster(p: Vector2, rng: RandomNumberGenerator) -> void:
+	var g := Node3D.new()
+	g.position = Vector3(p.x, 0, p.y)
+	world.add_child(g)
+	var col := Color("#8fe6ff")
+	for i in 5:
+		var c := CylinderMesh.new()
+		c.top_radius = 0.0
+		c.bottom_radius = rng.randf_range(0.18, 0.32)
+		c.height = rng.randf_range(0.9, 2.0)
+		c.radial_segments = 6
+		var mi := MeshInstance3D.new()
+		mi.mesh = c
+		mi.material_override = _glow_mat(col.lerp(Color.WHITE, rng.randf() * 0.4))
+		mi.position = Vector3(rng.randf_range(-0.5, 0.5), c.height * 0.4, rng.randf_range(-0.5, 0.5))
+		mi.rotation = Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
+		g.add_child(mi)
+	_add_obstacle(p, 0.8)
 
 
 ## Ormanda eski mezarlık: mezar taşları, mumlu sunak ve kırık çitler.
@@ -885,7 +1011,8 @@ func _house(pos: Vector3, rot: float, model := "building_home_A_blue") -> void:
 
 ## Kapı renkleri: [girdap koyu, girdap açık, ışık]
 const GATE_COLS := {"orman": ["#0f9a5a", "#c8ffe0", "#4dffa8"], "cayir": ["#d08a10", "#fff4c0", "#ffd070"],
-	"magara": ["#2aa52a", "#e0ffb0", "#7aff5a"], "yuva": ["#8a20c8", "#f4d0ff", "#c070ff"]}
+	"magara": ["#2aa52a", "#e0ffb0", "#7aff5a"], "yuva": ["#8a20c8", "#f4d0ff", "#c070ff"],
+	"dag": ["#2a7ad0", "#e8f6ff", "#8fd8ff"], "buzmagara": ["#1aa0d8", "#e0fbff", "#7fe8ff"]}
 
 ## Bölgeler arası geçit kapısı. style: "arch" (taş kemer), "cave" (mağara ağzı), "pad" (zindandan çıkış)
 func _gate(pos: Vector3, rot: float, to: String, style := "arch") -> void:
@@ -1374,10 +1501,10 @@ func _show_talk(id: String) -> void:
 	elif st.is_empty():
 		t += Quests.STORY_END
 	else:
-		t += "Köyümüz senin sayende daha güvenli." if id == "muhtar" else "Ormanda dikkatli ol, kahraman."
+		t += {"muhtar": "Köyümüz senin sayende daha güvenli.", "rehber": "Dağlarda soğuğa dikkat et, kahraman."}.get(id, "Ormanda dikkatli ol, kahraman.")
 	# av görevi
 	t += "\n\n"
-	var hz := "cayir" if id == "muhtar" else "orman"
+	var hz: String = {"muhtar": "cayir", "avci": "orman", "rehber": "dag"}.get(id, "orman")
 	if qs["rep"].is_empty():
 		pending_hunt = Quests.make_hunt(hz, hero.level)
 		t += "[b]Av görevi:[/b] %d %s  ·  [color=#ffd23f]%s[/color]" % [int(pending_hunt["count"]), Monster.NAMES[pending_hunt["target"]], Quests.reward_text(pending_hunt["reward"])]
@@ -1478,6 +1605,17 @@ func _give_reward(r: Dictionary) -> void:
 	for p in ["can", "mana", "parsomen"]:
 		if r.has(p):
 			hero.potions[p] = int(hero.potions.get(p, 0)) + int(r[p])
+	if r.has("special"):   # bölgeye özel efsanevi ödül
+		var sp := Items.make("kolye", 30, 4)
+		for k in sp["stats"]:
+			sp["stats"][k] = float(sp["stats"][k]) * 1.25
+		sp["stats"]["def"] = float(sp["stats"].get("def", 0.0)) + 20.0
+		sp["name"] = "Buz Devi'nin Kalbi"
+		if hero.bag.size() < Hero.BAG_SIZE:
+			hero.bag.append(sp)
+			_announce_item(sp, hero.position)
+		else:
+			_spawn_loot(resolve(hero.position + Vector3(1.2, 0, 0), 0.3), sp)
 	if r.has("item"):
 		var it := Items.make(Items.SLOTS.pick_random(), hero.level, int(r["item"]))
 		if hero.bag.size() < Hero.BAG_SIZE:
@@ -1491,8 +1629,9 @@ func _give_reward(r: Dictionary) -> void:
 
 # ---------------- Görev hedefi (haritadaki oklar) ----------------
 const MOB_ZONE := {"sumuk": "cayir", "tavsan": "cayir", "mantar": "cayir", "kaplumbaga": "cayir",
-	"kurt": "orman", "orumcek": "orman", "zmantar": "orman", "kral_sumuk": "magara", "kralice": "yuva"}
-const NPC_ZONE := {"muhtar": "cayir", "tuccar": "cayir", "usta": "cayir", "avci": "orman"}
+	"kurt": "orman", "orumcek": "orman", "zmantar": "orman", "kral_sumuk": "magara", "kralice": "yuva",
+	"buzkurt": "dag", "trol": "dag", "buzruh": "dag", "yeti": "dag", "buzdevi": "buzmagara"}
+const NPC_ZONE := {"muhtar": "cayir", "tuccar": "cayir", "usta": "cayir", "avci": "orman", "rehber": "dag"}
 
 ## Haritada gösterilecek görev hedefleri: [[dünya noktası (x, z), renk], ...]
 func quest_targets() -> Array:
@@ -1566,6 +1705,11 @@ func _gate_toward(tz: String):
 		return Vector2(gates[0]["pos"].x, gates[0]["pos"].z)
 	if ZONES[tz].get("dungeon", false):
 		return _gate_toward(str(ZONES[tz]["parent"]))
+	# açık bölgeler zinciri: çayır → orman → dağ
+	var chain := ["cayir", "orman", "dag"]
+	if zone in chain and tz in chain:
+		var step: String = chain[chain.find(zone) + (1 if chain.find(tz) > chain.find(zone) else -1)]
+		return _gate_toward(step)
 	return null
 
 
@@ -2374,6 +2518,15 @@ const CAMPS_ORMAN := [
 	[102.0, 15, 17, ["orumcek", "zmantar"], 7, "Kemik Mezarlığı"],
 	[124.0, 17, 18, ["zmantar", "kurt"], 7, "Büyücü Sunağı"],
 	[150.0, 19, 20, ["orumcek", "zmantar", "kurt"], 8, "Karanlık Koru"],
+]
+const CAMPS_DAG := [
+	[34.0, 20, 21, ["buzkurt"], 7, "Kurt Geçidi"],
+	[52.0, 21, 23, ["buzkurt", "trol"], 7, "Trol Kayalıkları"],
+	[70.0, 23, 24, ["trol", "buzruh"], 7, "Donmuş Tepe"],
+	[90.0, 24, 26, ["buzruh", "buzkurt"], 7, "Kristal Vadisi"],
+	[110.0, 26, 27, ["yeti", "trol"], 7, "Yeti Yuvası"],
+	[132.0, 27, 29, ["yeti", "buzruh"], 7, "Fırtına Zirvesi"],
+	[156.0, 29, 30, ["yeti", "trol", "buzkurt"], 8, "Ebedi Buzul"],
 ]
 const CAMP_R := 24.0
 

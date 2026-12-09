@@ -4,7 +4,7 @@ class_name Quests
 ## type: "kill" (yaratık öldür), "collect" (malzeme topla), "boss" (boss yen),
 ##       "visit" (bölgeye git), "talk" (biriyle konuş)
 
-const NPC_NAMES := {"muhtar": "Muhtar", "avci": "Avcı", "tuccar": "Tüccar", "usta": "Kanat Ustası", "kayikci": "Kayıkçı", "ustabasi": "Ustabaşı", "pazarci": "Pazarcı", "runcu": "Rün Ustası"}
+const NPC_NAMES := {"muhtar": "Muhtar", "avci": "Avcı", "tuccar": "Tüccar", "usta": "Kanat Ustası", "kayikci": "Kayıkçı", "ustabasi": "Ustabaşı", "pazarci": "Pazarcı", "runcu": "Rün Ustası", "rehber": "Dağ Rehberi"}
 
 const STORY := [
 	{"title": "Hoş Geldin", "giver": "muhtar", "lvl": 1, "type": "talk", "target": "tuccar", "count": 1,
@@ -46,6 +46,28 @@ const STORY := [
 	{"title": "Kahramanın Dönüşü", "giver": "avci", "lvl": 15, "type": "talk", "target": "muhtar", "count": 1,
 		"text": "İnanılmaz! Orman artık güvende. Köye dön ve bu haberi Muhtar'a sen ver.",
 		"goal": "Köydeki Muhtar'la konuş", "reward": {"xp": 800, "gold": 500, "item": 4}},
+	# ---- Karlı Dağlar ----
+	{"title": "Dağlardan Gelen Soğuk", "giver": "muhtar", "lvl": 19, "type": "visit", "target": "dag", "count": 1,
+		"text": "Kuzeyden dondurucu bir rüzgâr esiyor, kuyular bile buz tuttu. Karanlık Orman'ın güneyindeki kapıdan Karlı Dağlar'a geç. Oradaki kampta Dağ Rehberi seni bekliyor.",
+		"goal": "Karlı Dağlar'a git", "reward": {"xp": 1000, "gold": 400, "parsomen": 1}},
+	{"title": "Kurt Geçidi", "giver": "rehber", "lvl": 20, "type": "kill", "target": "buzkurt", "count": 10,
+		"text": "Hoş geldin! Ben bu dağları avucumun içi gibi bilirim, ama artık yollar güvenli değil. Buz Kurtları geçidi tuttu. 10 tanesini avla.",
+		"goal": "Buz Kurdu yen", "reward": {"xp": 1600, "gold": 450}},
+	{"title": "Trol Dişleri", "giver": "rehber", "lvl": 22, "type": "collect", "target": "trol", "count": 6, "item": "Trol Dişi",
+		"text": "Kar Trolleri kayalıklardan inip kampımızı yağmalıyor. Dişlerinden yaptığım tılsımlar onları uzak tutar. 6 Trol Dişi getir.",
+		"goal": "Trol Dişi topla", "reward": {"xp": 2100, "gold": 550, "can": 3}},
+	{"title": "Donmuş Kalpler", "giver": "rehber", "lvl": 24, "type": "collect", "target": "buzruh", "count": 5, "item": "Buz Çekirdeği",
+		"text": "Tepelerde süzülen Buz Ruhları aslında dağın donmuş kalbinden kopan parçalar. Çekirdeklerini toplarsak soğuğun nereden geldiğini anlarız. 5 tane getir.",
+		"goal": "Buz Çekirdeği topla", "reward": {"xp": 2700, "gold": 650, "item": 3}},
+	{"title": "Yeti Avı", "giver": "rehber", "lvl": 26, "type": "kill", "target": "yeti", "count": 5,
+		"text": "Çekirdekler hep aynı yeri gösteriyor: kuzeydoğudaki Buz Mağarası. Ama yolu Yetiler tutuyor. 5 Yeti'yi yen ve yolu aç.",
+		"goal": "Yeti yen", "reward": {"xp": 3400, "gold": 800}},
+	{"title": "Buz Devi", "giver": "rehber", "lvl": 27, "type": "boss", "target": "buzdevi", "count": 1,
+		"text": "Mağaranın derinliğinde binlerce yıldır uyuyan Buz Devi uyanmış. Bütün bu soğuk onun nefesi! Mağaraya gir ve onu yen.",
+		"goal": "Buz Mağarası'nda Buz Devi'ni yen", "reward": {"xp": 6000, "gold": 1500, "item": 3}},
+	{"title": "Zirvenin Kahramanı", "giver": "rehber", "lvl": 27, "type": "talk", "target": "muhtar", "count": 1,
+		"text": "Başardın! Rüzgâr bile ılındı. Al, Buz Devi'nin kalbinden bu kolyeyi yaptım; seni soğuktan korur. Köye dön ve Muhtar'a müjdeyi ver.",
+		"goal": "Köydeki Muhtar'la konuş", "reward": {"xp": 3000, "gold": 1000, "special": "buz_kalbi"}},
 ]
 
 const STORY_END := "Sen bu toprakların kahramanısın! Şimdilik anlatacak hikayem kalmadı, ama av görevleri her zaman var."
@@ -54,7 +76,9 @@ const STORY_END := "Sen bu toprakların kahramanısın! Şimdilik anlatacak hika
 ## Bölgeye ve seviyeye göre tekrarlanan av görevi üretir.
 static func make_hunt(zone: String, lvl: int) -> Dictionary:
 	var kinds: Array
-	if zone == "orman":
+	if zone == "dag":
+		kinds = ["buzkurt", "trol"] if lvl < 24 else (["buzkurt", "trol", "buzruh"] if lvl < 26 else ["trol", "buzruh", "yeti"])
+	elif zone == "orman":
 		kinds = ["kurt", "orumcek"] if lvl < 14 else ["kurt", "orumcek", "zmantar"]
 	elif lvl <= 3:
 		kinds = ["sumuk", "tavsan"]
@@ -89,4 +113,6 @@ static func reward_text(r: Dictionary) -> String:
 		parts.append("%d Işınlanma Parşömeni" % int(r["parsomen"]))
 	if r.has("item"):
 		parts.append("%s eşya" % Items.RARITY_NAMES[int(r["item"])])
+	if r.has("special"):
+		parts.append("Efsanevi kolye: Buz Devi'nin Kalbi")
 	return ", ".join(parts)

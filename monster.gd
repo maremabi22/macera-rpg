@@ -6,9 +6,12 @@ class_name Monster
 
 const NAMES := {"sumuk": "Lav Balçığı", "tavsan": "Kristal Tilki", "mantar": "Kök Golemi", "kaplumbaga": "Rün Kaplumbağası",
 	"kurt": "Gölge Kurdu", "orumcek": "İskelet Savaşçı", "zmantar": "İskelet Büyücü",
-	"kral_sumuk": "Magma Titanı", "kralice": "Kemik Kraliçe"}
+	"kral_sumuk": "Magma Titanı", "kralice": "Kemik Kraliçe",
+	"buzkurt": "Buz Kurdu", "trol": "Kar Trolü", "buzruh": "Buz Ruhu", "yeti": "Yeti", "buzdevi": "Buz Devi"}
 const HEIGHTS := {"sumuk": 0.9, "tavsan": 1.0, "mantar": 1.5, "kaplumbaga": 1.2, "kurt": 1.2, "orumcek": 1.75, "zmantar": 1.75,
-	"kral_sumuk": 1.4, "kralice": 1.85}
+	"kral_sumuk": 1.4, "kralice": 1.85,
+	"buzkurt": 1.25, "trol": 2.0, "buzruh": 1.9, "yeti": 2.3, "buzdevi": 2.4}
+const BOSSES := {"kral_sumuk": ["sumuk", 3.0, 300], "kralice": ["orumcek", 1.9, 1500], "buzdevi": ["buzkurt", 2.4, 4000]}
 const LAVA := [Color("#ff6a1a"), Color("#ff3355"), Color("#ffb020")]
 
 var kind := "sumuk"
@@ -110,19 +113,49 @@ func setup(k: String, lv: int, el: bool) -> void:
 			speed = 2.6
 			radius = 0.6
 			aggressive = true
+		"buzkurt":
+			max_hp = 42.0 + L * 15.0
+			atk = 7.0 + L * 2.7
+			speed = 3.6
+			radius = 0.55
+			aggressive = true
+		"trol":
+			max_hp = 70.0 + L * 20.0
+			atk = 9.0 + L * 3.0
+			speed = 2.3
+			radius = 0.75
+			aggressive = true
+		"buzruh":
+			max_hp = 38.0 + L * 13.0
+			atk = 8.0 + L * 3.1
+			speed = 2.7
+			radius = 0.55
+			aggressive = true
+		"yeti":
+			max_hp = 80.0 + L * 22.0
+			atk = 10.0 + L * 3.2
+			speed = 2.8
+			radius = 0.8
+			aggressive = true
+		"buzdevi":
+			max_hp = 5200.0 + L * 120.0
+			atk = 24.0 + L * 3.4
+			speed = 2.5
+			radius = 0.7
+			aggressive = true
 		_:
 			max_hp = 50.0 + L * 18.0
 			atk = 6.0 + L * 3.0
 			speed = 1.6
 			radius = 0.7
 			aggressive = true
-	if k == "kral_sumuk" or k == "kralice":
+	if BOSSES.has(k):
 		is_boss = true
 		no_respawn = true
-		size_k = 3.0 if k == "kral_sumuk" else 1.9
+		size_k = float(BOSSES[k][1])
 	xp_val = int(6.0 + L * 4.0 * (1.3 if aggressive else 1.0))
 	if is_boss:
-		xp_val = 300 if k == "kral_sumuk" else 1500
+		xp_val = int(BOSSES[k][2])
 	# denge: canavarlar daha dayanıklı (seviye arttıkça can çarpanı büyür), boss biraz daha zor
 	if is_boss:
 		max_hp *= 1.35
@@ -165,6 +198,16 @@ func _build() -> void:
 		"kralice":
 			_skeleton("Skeleton_Mage", ["Skeleton_Staff", ""], Color("#c77dff"))
 			_queen_crown()
+		"buzkurt":
+			_ice_wolf()
+		"trol":
+			_snow_troll()
+		"buzruh":
+			_ice_spirit()
+		"yeti":
+			_yeti(false)
+		"buzdevi":
+			_yeti(true)
 		_:
 			_rune_turtle()
 	if elite:
@@ -213,7 +256,7 @@ func tick(dt: float, hero: Hero, game) -> void:
 				return
 		if stage == 0 and hp < max_hp * 0.5 or stage == 1 and hp < max_hp * 0.25:
 			stage += 1
-			var minion := "sumuk" if kind == "kral_sumuk" else "orumcek"
+			var minion: String = BOSSES[kind][0]
 			for i in 3:
 				var a := i * TAU / 3.0 + randf()
 				game.summon(minion, maxi(1, level - 3), position + Vector3(sin(a), 0, cos(a)) * (radius + 1.5))
@@ -266,19 +309,26 @@ func tick(dt: float, hero: Hero, game) -> void:
 
 
 func _boss_special(hero: Hero, game) -> void:
-	if kind == "kral_sumuk":
+	if kind == "buzdevi" and randf() < 0.5:
+		# buz dikenleri: kahramanın çevresinde beş buz çemberi
+		for i in 5:
+			var off := Vector3.ZERO if i == 0 else Vector3(sin(i * 1.26), 0, cos(i * 1.26)) * 3.2
+			game.telegraph(hero.position + off, 2.2, 1.2, atk * 1.2, Color(0.45, 0.85, 1.0))
+		return
+	if kind == "kral_sumuk" or kind == "buzdevi":
+		var col := Color(1.0, 0.2, 0.15) if kind == "kral_sumuk" else Color(0.5, 0.8, 1.0)
 		if position.distance_to(hero.position) < radius + 3.0:
 			# yakındaysa olduğu yerde zıplayıp yere çarpar
 			jump_from = position
 			jump_to = position
 			jump_t = JUMP_TIME * 0.8
-			game.telegraph(position, radius + 3.2, JUMP_TIME * 0.8, atk * 1.4, Color(1.0, 0.2, 0.15))
+			game.telegraph(position, radius + 3.2, JUMP_TIME * 0.8, atk * 1.4, col)
 			return
 		# uzaktaysa kahramanın üstüne zıplar
 		jump_from = position
 		jump_to = game.resolve(Vector3(hero.position.x, 0, hero.position.z), radius)
 		jump_t = JUMP_TIME
-		game.telegraph(jump_to, 3.8, JUMP_TIME, atk * 1.6, Color(1.0, 0.2, 0.15))
+		game.telegraph(jump_to, 3.8, JUMP_TIME, atk * 1.6, col)
 	else:
 		# lanet çemberleri (asasını kaldırıp büyü yapar)
 		_skel_action("Spellcast_Summon", 1.0)
@@ -332,6 +382,14 @@ func _animate(moving: bool) -> void:
 			y = absf(sin(anim_t * 11.0)) * 0.12 if moving else sin(anim_t * 2.0) * 0.01
 		"orumcek":
 			y = absf(sin(anim_t * 18.0)) * 0.05 if moving else 0.0
+		"buzkurt":
+			y = absf(sin(anim_t * 11.0)) * 0.12 if moving else sin(anim_t * 2.0) * 0.01
+		"trol", "yeti", "buzdevi":
+			y = absf(sin(anim_t * 6.0)) * 0.1 if moving else sin(anim_t * 1.5) * 0.02
+			model.rotation.z = sin(anim_t * 6.0) * 0.06 if moving else 0.0
+		"buzruh":
+			y = 0.35 + sin(anim_t * 2.2) * 0.15   # havada süzülür
+			model.rotation.y += 0.02
 		_:
 			y = sin(anim_t * 2.0) * 0.02
 	model.position.y = y * size_k
@@ -690,6 +748,141 @@ func _shadow_wolf() -> void:
 	var tail := _sph(0.1, fur, Vector3(0, 0.74, -0.66), Vector3(1, 1, 3.6))
 	tail.rotation.x = -0.5
 	_glow(_cone(0.09, 0.3), flame, Vector3(0, 0.95, -1.0), Vector3.ONE, 2.0).rotation.x = -1.0
+
+
+# ================= Karlı Dağlar yaratıkları =================
+## Buz Kurdu: kar beyazı kürk, sırtında buz kristallerinden yele.
+func _ice_wolf() -> void:
+	var fur := Color("#e4ecf6")
+	var light := Color("#b9c9dc")
+	var ice := Color("#7fe0ff")
+	_sph(0.36, fur, Vector3(0, 0.62, 0), Vector3(0.85, 0.8, 1.6))
+	_sph(0.3, light, Vector3(0, 0.55, 0.18), Vector3(0.75, 0.7, 1.2))
+	_sph(0.32, fur, Vector3(0, 0.8, 0.38), Vector3(1.1, 1.0, 0.85))
+	_sph(0.25, fur, Vector3(0, 0.9, 0.6))
+	_mesh(_boxm(Vector3(0.16, 0.14, 0.28)), light, Vector3(0, 0.81, 0.86))
+	_sph(0.045, Color("#1a2230"), Vector3(0, 0.85, 1.01))
+	for s: float in [-1.0, 1.0]:
+		var ear := _mesh(_cone(0.08, 0.22), fur, Vector3(0.13 * s, 1.14, 0.54))
+		ear.rotation.z = -0.25 * s
+		_gsph(0.045, ice, Vector3(0.1 * s, 0.96, 0.81), Vector3(1.3, 0.8, 0.6), 2.8)
+		var fang := _mesh(_cone(0.018, 0.07), Color.WHITE, Vector3(0.05 * s, 0.72, 0.96))
+		fang.rotation.x = PI
+		for z in [-0.35, 0.35]:
+			var lg := CapsuleMesh.new()
+			lg.radius = 0.075
+			lg.height = 0.52
+			_mesh(lg, fur, Vector3(0.17 * s, 0.25, z))
+			_sph(0.08, Color("#8aa0b8"), Vector3(0.17 * s, 0.03, z + 0.04), Vector3(1, 0.6, 1.3))
+	for i in 8:   # buz kristali yele
+		var t := float(i) / 7.0
+		var p := Vector3(0, 1.02 - t * 0.12, 0.5 - t * 0.9)
+		var h := 0.36 - absf(t - 0.25) * 0.22
+		var cr := _glow(_cone(0.06, h), ice, p + Vector3(0, h * 0.35, 0), Vector3.ONE, 1.4)
+		cr.rotation = Vector3(-0.45, 0, (0.25 if i % 2 else -0.25))
+	var tail := _sph(0.11, fur, Vector3(0, 0.74, -0.66), Vector3(1, 1, 3.4))
+	tail.rotation.x = -0.5
+	_glow(_cone(0.08, 0.3), ice, Vector3(0, 0.95, -1.0), Vector3.ONE, 1.6).rotation.x = -1.0
+
+
+## Kar Trolü: kambur, iri; mavi-gri deri, beyaz kürk omuzluk, dişler ve buz sopası.
+func _snow_troll() -> void:
+	var skin := Color("#7f97a8")
+	var dark := Color("#5a6e7e")
+	var fur := Color("#eef3f8")
+	_sph(0.55, skin, Vector3(0, 1.05, 0), Vector3(1.05, 1.0, 0.85))          # gövde
+	_sph(0.45, skin.lightened(0.08), Vector3(0, 0.85, 0.15), Vector3(0.9, 0.8, 0.7))   # göbek
+	_sph(0.58, fur, Vector3(0, 1.4, -0.05), Vector3(1.25, 0.55, 1.0))         # kürk omuzluk
+	_sph(0.27, skin, Vector3(0, 1.62, 0.32), Vector3(1, 0.9, 1))               # baş
+	_sph(0.16, dark, Vector3(0, 1.55, 0.55), Vector3(1.2, 0.7, 0.9))           # burun-ağız
+	for s: float in [-1.0, 1.0]:
+		_gsph(0.045, Color("#ffd36a"), Vector3(0.11 * s, 1.7, 0.53), Vector3(1.3, 0.8, 0.6), 2.2)
+		var tusk := _mesh(_cone(0.04, 0.16), Color("#f4ecd8"), Vector3(0.1 * s, 1.56, 0.66))
+		tusk.rotation.x = -0.4
+		var ear := _mesh(_cone(0.07, 0.2), skin, Vector3(0.26 * s, 1.7, 0.3))
+		ear.rotation.z = -1.2 * s
+		# kalın kollar (yere kadar sarkar)
+		_limb(Vector3(0.62 * s, 1.35, 0.05), Vector3(0.72 * s, 0.7, 0.2), 0.15, skin)
+		_limb(Vector3(0.72 * s, 0.7, 0.2), Vector3(0.7 * s, 0.25, 0.3), 0.14, skin)
+		_sph(0.17, dark, Vector3(0.7 * s, 0.2, 0.32))
+		# kısa bacaklar
+		_limb(Vector3(0.28 * s, 0.6, 0), Vector3(0.3 * s, 0.12, 0.05), 0.15, dark)
+		_sph(0.17, dark, Vector3(0.3 * s, 0.08, 0.12), Vector3(1, 0.6, 1.3))
+	# sağ elde buz sopası
+	_limb(Vector3(0.72, 0.25, 0.35), Vector3(0.75, 1.0, 0.75), 0.06, Color("#5a4030"))
+	for i in 4:
+		var cr := _glow(_cone(0.08, 0.32), Color("#8fe6ff"), Vector3(0.75 + randf_range(-0.08, 0.08), 1.0 + i * 0.06, 0.78), Vector3.ONE, 1.2)
+		cr.rotation = Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))
+
+
+## Buz Ruhu: havada süzülen kristal küme, içinde parlayan çekirdek.
+func _ice_spirit() -> void:
+	var ice := Color("#9ae8ff")
+	var deep := Color("#3a7fd0")
+	_gsph(0.26, Color("#e8fbff"), Vector3(0, 1.2, 0), Vector3.ONE, 2.6)      # çekirdek
+	_gsph(0.4, deep, Vector3(0, 1.2, 0), Vector3.ONE, 0.6).transparency = 0.55
+	for d in _dirs(14):
+		var dir: Vector3 = d
+		var cr := _glow(_cone(0.09, 0.55 + randf() * 0.3), ice, Vector3(0, 1.2, 0) + dir * 0.42, Vector3.ONE, 1.2)
+		_point(cr, dir)
+	for s: float in [-1.0, 1.0]:   # yörüngede dönen parçalar
+		_glow(_cone(0.07, 0.3), ice, Vector3(0.75 * s, 1.0, 0.2), Vector3.ONE, 1.6).rotation.z = 0.6 * s
+	for s: float in [-1.0, 1.0]:
+		_gsph(0.05, Color.WHITE, Vector3(0.09 * s, 1.26, 0.24), Vector3(1.2, 0.7, 0.5), 3.0)
+	# altında uçuşan kar kuyruğu
+	for i in 4:
+		_gsph(0.12 - i * 0.025, ice.lightened(0.3), Vector3(0, 0.75 - i * 0.18, -0.05 * i), Vector3.ONE, 1.0)
+
+
+## Yeti (ve Buz Devi): kaba beyaz kürk, mavi yüz, boynuzlar. Dev olanın buz zırhı ve tacı var.
+func _yeti(giant: bool) -> void:
+	var fur := Color("#f2f5fa") if not giant else Color("#d8e6f4")
+	var shade := Color("#c4d0de")
+	var face := Color("#6f8fb8") if not giant else Color("#4a6fa8")
+	var ice := Color("#86e4ff")
+	_sph(0.6, fur, Vector3(0, 1.15, 0), Vector3(1.1, 1.15, 0.9))               # gövde
+	_sph(0.42, shade, Vector3(0, 1.0, 0.25), Vector3(1, 1.1, 0.6))
+	_sph(0.34, fur, Vector3(0, 1.85, 0.12))                                   # baş
+	_sph(0.22, face, Vector3(0, 1.8, 0.36), Vector3(1.1, 1.0, 0.6))           # yüz
+	_mouth(Vector3(0, 1.7, 0.47), 0.1, Color("#1c2230"))
+	for s: float in [-1.0, 1.0]:
+		_gsph(0.045, Color("#bff4ff") if not giant else Color("#ff4f6a"), Vector3(0.09 * s, 1.87, 0.47), Vector3(1.3, 0.8, 0.6), 2.6)
+		var horn := _mesh(_cone(0.07, 0.35), Color("#e8dcc0"), Vector3(0.28 * s, 2.1, 0.05))
+		horn.rotation.z = -0.7 * s
+		# kollar
+		_limb(Vector3(0.62 * s, 1.55, 0.05), Vector3(0.82 * s, 0.95, 0.15), 0.17, fur)
+		_limb(Vector3(0.82 * s, 0.95, 0.15), Vector3(0.8 * s, 0.45, 0.3), 0.16, fur)
+		_sph(0.19, face.darkened(0.2), Vector3(0.8 * s, 0.38, 0.32))
+		# bacaklar
+		_limb(Vector3(0.3 * s, 0.65, 0), Vector3(0.32 * s, 0.12, 0.05), 0.19, fur)
+		_sph(0.2, face.darkened(0.3), Vector3(0.32 * s, 0.08, 0.14), Vector3(1, 0.55, 1.4))
+		# kürk püskülleri
+		for i in 3:
+			_sph(0.13, shade, Vector3(0.55 * s, 1.0 - i * 0.18, -0.25), Vector3(0.8, 1.2, 0.8))
+	if giant:
+		# buz omuzluklar, göğüs kristali, buz tacı ve dikenler
+		for s: float in [-1.0, 1.0]:
+			_glow(_sph_mesh(0.28), ice, Vector3(0.6 * s, 1.62, 0), Vector3(1.1, 0.7, 1.1), 1.0)
+			for k in 3:
+				var sp := _glow(_cone(0.08, 0.4 - k * 0.07), ice, Vector3(0.6 * s + 0.1 * s * k, 1.85, -0.1 + k * 0.12), Vector3.ONE, 1.4)
+				sp.rotation.z = -0.5 * s
+		_glow(_boxm(Vector3(0.22, 0.22, 0.08)), ice, Vector3(0, 1.25, 0.55), Vector3.ONE, 2.0).rotation.z = PI / 4
+		for i in 6:
+			var a := i * TAU / 6.0
+			var c := _glow(_cone(0.06, 0.3 + (0.15 if i % 2 == 0 else 0.0)), ice, Vector3(sin(a) * 0.26, 2.22, 0.12 + cos(a) * 0.26), Vector3.ONE, 1.8)
+			c.rotation = Vector3(cos(a) * 0.25, 0, -sin(a) * 0.25)
+		for i in 5:   # sırtta buz kristalleri
+			var cr := _glow(_cone(0.1, 0.5 + randf() * 0.3), ice, Vector3(randf_range(-0.35, 0.35), 1.5 + randf() * 0.3, -0.45), Vector3.ONE, 1.3)
+			cr.rotation = Vector3(-0.7, 0, randf_range(-0.5, 0.5))
+
+
+func _sph_mesh(r: float) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 12
+	s.rings = 6
+	return s
 
 
 # ---------------- İskeletler (animasyonlu KayKit modelleri) ----------------
