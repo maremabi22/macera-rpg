@@ -2607,6 +2607,9 @@ func _process(dt: float) -> void:
 		fm.set_shader_parameter("hero_pos", hero.position)
 		fm.set_shader_parameter("cam_pos", cam.position)
 	kk.tick(15)
+	if Engine.get_process_frames() % 30 == 0:
+		kk.info = "%s · canavar %d · mermi %d · düğüm %d · fps %d" % [hero.wcls(), monsters.size(), projectiles.size(),
+			int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), int(Engine.get_frames_per_second())]
 	save_t += dt
 	if save_t > 10.0:
 		save_t = 0.0

@@ -94,6 +94,7 @@ func _process(dt: float) -> void:
 
 
 func _draw() -> void:
+	KaraKutu.mark(18)
 	if game == null or not game.playing:
 		return
 	var cam: Camera3D = game.cam

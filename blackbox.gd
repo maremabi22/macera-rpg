@@ -7,12 +7,22 @@ class_name KaraKutu
 const PATH := "user://donma.txt"
 const STAGES := ["ses", "oyuncu", "yerdeki eşyalar", "kapılar", "ortam", "saldırı uyarıları", "NPC'ler",
 	"istasyonlar", "ada", "mermiler", "meteor", "okçu tuzak/yağmur", "canavarlar", "evcil hayvan",
-	"kamera", "kayıt", "çizim (ekran/efektler/animasyon)"]
+	"kamera", "kayıt", "ana döngü sonrası (animasyon/efekt/parçacık)", "karakter (hero)", "arayüz (overlay)",
+	"ekran kartı çizimi (GPU)", "kare sonu"]
+
+static var inst: KaraKutu
+
+## Başka dosyalardan adım işaretlemek için.
+static func mark(st: int) -> void:
+	if inst != null:
+		inst.stage = st
+		inst.beat = Time.get_ticks_msec()
 
 var stage := 0
 var beat := 0
 var active := false
 var zone := ""
+var info := ""   # sınıf, canavar ve düğüm sayısı (ana döngü arada bir günceller)
 var _log: PackedStringArray = []
 var _mx := Mutex.new()
 var _th: Thread
@@ -21,7 +31,10 @@ var _written := false
 
 
 func _ready() -> void:
+	inst = self
 	beat = Time.get_ticks_msec()
+	RenderingServer.frame_pre_draw.connect(func(): mark(19))
+	RenderingServer.frame_post_draw.connect(func(): mark(20))
 	_th = Thread.new()
 	_th.start(_watch)
 
@@ -60,7 +73,7 @@ func _watch() -> void:
 			if f != null:
 				f.store_line("Donma: %d sn işlem yok" % int(d / 1000))
 				f.store_line("Takıldığı yer: %s" % STAGES[clampi(stage, 0, STAGES.size() - 1)])
-				f.store_line("Bölge: %s" % zone)
+				f.store_line("Bölge: %s   %s" % [zone, info])
 				f.store_line("Son yapılanlar:")
 				for l in lines:
 					f.store_line("  " + l)

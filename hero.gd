@@ -548,6 +548,7 @@ func _attack_anim() -> String:
 
 
 func _process(dt: float) -> void:
+	KaraKutu.mark(17)
 	if model == null:
 		return
 	rotation.y = lerp_angle(rotation.y, facing, minf(1.0, dt * 14.0))
