@@ -16,6 +16,8 @@ const HELP := [
 	["/olumsuz", "ölümsüzlük aç/kapat"],
 	["/can", "can, enerji, açlık ve suyu doldur"],
 	["/hiz [çarpan]", "yürüme hızı (ör. /hiz 3, /hiz 1)"],
+	["/ucus", "uçma modu aç/kapat (jet paketi gerekmez; 'Uç' düğmesi / J ile havalan)"],
+	["/kos", "koşma modu aç/kapat (hep koşarsın, enerji bitmez)"],
 	["/tp <yer>", "ışınlan: kumsal, cayir, gol, orman, dag, volkan, kanyon, col, kristal, bakir_adasi, palmiye_adasi, petrol_adasi, kristal_adasi, titanyum_adasi, volkan_adasi"],
 	["/tp <x> <z>", "koordinata ışınlan"],
 	["/nerede", "bulunduğun yeri yaz"],
@@ -76,12 +78,12 @@ func _ready() -> void:
 	var t: Label = hud._label("GM Komutları", 24, Color("#d9b8ff"))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(t)
-	for q in [["Barış", "/baris"], ["Ölümsüz", "/olumsuz"], ["Can", "/can"], ["Donma", "/donma"], ["Yardım", "/yardim"]]:
-		var qb := _b(q[0], Color("#3a4152"), 110)
+	for q in [["Barış", "/baris"], ["Ölümsüz", "/olumsuz"], ["Uçuş", "/ucus"], ["Koşu", "/kos"], ["Can", "/can"], ["Donma", "/donma"], ["Yardım", "/yardim"]]:
+		var qb := _b(q[0], Color("#3a4152"), 96)
 		var cmd: String = q[1]
 		qb.pressed.connect(func(): run(cmd))
 		top.add_child(qb)
-	var cb := _b("Kapat", Color("#8a3a3a"), 110)
+	var cb := _b("Kapat", Color("#8a3a3a"), 96)
 	cb.pressed.connect(close)
 	top.add_child(cb)
 	log_lbl = RichTextLabel.new()
@@ -212,6 +214,22 @@ func run(line: String) -> void:
 		"hiz":
 			g.gm_speed = clampf(float(args[0]), 0.5, 10.0) if args.size() > 0 and str(args[0]).is_valid_float() else (1.0 if g.gm_speed > 1.0 else 3.0)
 			_ok("Yürüme hızı: x%.1f" % g.gm_speed)
+		"ucus", "uc", "ucma":
+			g.gm_fly = not g.gm_fly
+			if g.gm_fly:
+				if not g.flying:
+					g.toggle_fly()
+				_ok("Uçma modu: Açık — havadasın. İnmek/kalkmak için 'Uç/İn' düğmesi ya da J.")
+			else:
+				if g.flying and not g.jetpak:
+					g.flying = false
+					g.player.flying = false
+					var p: Vector2 = g._safe_land_near(g.player_flat())
+					g.player.position = Vector3(p.x, g.ground_y(p.x, p.y), p.y)
+				_ok("Uçma modu: Kapalı")
+		"kos", "kosu", "kosma":
+			g.gm_run = not g.gm_run
+			_ok("Koşma modu: %s" % ("Açık — hep koşarsın, enerji bitmez" if g.gm_run else "Kapalı"))
 		"tp", "isinlan":
 			_tp(args)
 		"nerede", "konum":

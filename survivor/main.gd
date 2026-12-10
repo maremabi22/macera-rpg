@@ -84,6 +84,8 @@ var res_t := 0.0
 var peace := true     # barış modu: yaratıklar saldırmaz (test için, GM: /baris)
 var god := false      # ölümsüzlük (GM: /olumsuz)
 var gm_speed := 1.0   # yürüme hızı çarpanı (GM: /hiz)
+var gm_fly := false   # jet paketi olmadan uçma (GM: /ucus)
+var gm_run := false   # sürekli koşma, enerji bitmez (GM: /kos)
 var kk: KaraKutu   # donma kaydedici
 var fps_low_t := 0
 var lighten_level := 0
@@ -494,7 +496,7 @@ func _add_animal(kind: String, p: Vector2, lvl: int, alpha := false, gi := -1):
 	an.setup(self, kind, p, lvl, alpha)
 	if gi >= 0:
 		an.set_meta("group", gi)
-	_set_vis(an.model, 110.0 + float(an.info["size"]) * 20.0)
+	_set_vis(an.model, [55.0, 85.0, 110.0][quality] + float(an.info["size"]) * [10.0, 15.0, 20.0][quality])
 	animals.append(an)
 	return an
 
@@ -812,6 +814,10 @@ func _kk_info():
 		Engine.get_frames_per_second(), terrain.region_name(p.x, p.y), int(p.x), int(p.y), clock_text(),
 		animals.size(), active, buildings.size(), projectiles.size(), quality, lighten_level, era,
 		" · binekte" if riding != null else "", " · uçuyor" if flying else ""]
+	kk.info += "\nEkran kartı: %d çizim komutu · %d nesne · %dk üçgen · en uzun kare %d ms · bellek %d MB · video bellek %d MB" % [
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000), kk.worst_frame,
+		int(OS.get_static_memory_usage() / 1048576), int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576)]
 
 func _unhandled_input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -854,8 +860,8 @@ func _move(delta):
 		dir += hud.joy_vec
 	if dir.length() > 1.0:
 		dir = dir.normalized()
-	var want_run: bool = (hud.run_on or Input.is_key_pressed(KEY_SHIFT)) and dir.length() > 0.1
-	var running := want_run and stamina > 3.0 and not on_boat and not flying
+	var want_run: bool = (hud.run_on or gm_run or Input.is_key_pressed(KEY_SHIFT)) and dir.length() > 0.1
+	var running := want_run and (stamina > 3.0 or gm_run) and not on_boat and not flying
 	var speed: float = 5.0 * (1.0 + 0.02 * stats["hiz"]) * gm_speed
 	if riding != null:
 		speed = float(riding.info.get("ride_speed", float(riding.info["speed"]) * 1.25))
@@ -865,7 +871,8 @@ func _move(delta):
 		speed = 9.0 if boat == 1 else 17.0
 	if running:
 		speed *= 1.6
-		stamina = maxf(stamina - delta * 14.0, 0.0)
+		if not gm_run:
+			stamina = maxf(stamina - delta * 14.0, 0.0)
 	var p := player_flat()
 	var moving := dir.length() > 0.05
 	player.moving = moving
@@ -948,7 +955,7 @@ func _msg(t: String):
 		toast(t, Color(1, 0.8, 0.6))
 
 func toggle_fly():
-	if not jetpak or riding != null:
+	if (not jetpak and not gm_fly) or riding != null:
 		return
 	if flying:
 		var h: float = terrain.height(player.position.x, player.position.z)

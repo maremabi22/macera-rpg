@@ -325,7 +325,7 @@ func _build_craft():
 	left.custom_minimum_size.x = 330
 	hb.add_child(left)
 	left.add_child(_label("Çanta", 24, Color(1, 0.85, 0.5)))
-	var isc := ScrollContainer.new()
+	var isc := _scroll()
 	isc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	isc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left.add_child(isc)
@@ -347,7 +347,7 @@ func _build_craft():
 	var close := _button("Kapat ✕", 20, Color(0.5, 0.2, 0.2, 0.9))
 	close.pressed.connect(toggle_craft)
 	top.add_child(close)
-	var sc := ScrollContainer.new()
+	var sc := _scroll()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right.add_child(sc)
@@ -355,6 +355,27 @@ func _build_craft():
 	recipe_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	recipe_list.add_theme_constant_override("separation", 8)
 	sc.add_child(recipe_list)
+
+# Telefonda parmakla kaydırılabilen liste: kalın kaydırma çubuğu + sürükleme eşiği.
+func _scroll() -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.scroll_deadzone = 8
+	var vs := sc.get_v_scroll_bar()
+	vs.custom_minimum_size.x = 26
+	var grab := _style(Color(0.7, 0.6, 0.4, 0.8), 8)
+	vs.add_theme_stylebox_override("grabber", grab)
+	vs.add_theme_stylebox_override("grabber_highlight", grab)
+	vs.add_theme_stylebox_override("grabber_pressed", grab)
+	vs.add_theme_stylebox_override("scroll", _style(Color(0.2, 0.2, 0.2, 0.6), 8))
+	return sc
+
+# Liste içindeki satırlar dokunuşu yutmasın: sürükleme kaydırma alanına ulaşsın, düğmeler yine çalışsın.
+func _pass_touch(n: Node):
+	for c in n.get_children():
+		if c is Control and not (c is ScrollBar):
+			if (c as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+				(c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+		_pass_touch(c)
 
 func toggle_craft():
 	var on := not craft_panel.visible
@@ -400,7 +421,7 @@ func _make_panel(title: String) -> Array:
 	var tl := _label(title, 24, Color(1, 0.85, 0.5))
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(tl)
-	var sc := ScrollContainer.new()
+	var sc := _scroll()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(sc)
@@ -435,6 +456,10 @@ func toggle_pets():
 		refresh_pets()
 
 func refresh_pets():
+	_refresh_pets_inner()
+	_pass_touch(pets_list)
+
+func _refresh_pets_inner():
 	for c in pets_list.get_children():
 		c.queue_free()
 	if pets_tab == "ansiklopedi":
@@ -556,6 +581,10 @@ func open_trade(npc):
 	refresh_trade()
 
 func refresh_trade():
+	_refresh_trade_inner()
+	_pass_touch(trade_list)
+
+func _refresh_trade_inner():
 	for c in trade_list.get_children():
 		c.queue_free()
 	var d: Dictionary = trade_npc["data"]
@@ -600,6 +629,11 @@ func refresh_trade():
 func refresh_craft():
 	if not craft_panel.visible:
 		return
+	_refresh_craft_inner()
+	_pass_touch(inv_grid)
+	_pass_touch(recipe_list)
+
+func _refresh_craft_inner():
 	for c in inv_grid.get_children():
 		c.queue_free()
 	for c in recipe_list.get_children():
@@ -960,7 +994,7 @@ func refresh(delta: float):
 		target_label.text = t["label"]
 		target_label.add_theme_color_override("font_color", Color(1, 0.6, 0.5) if t.get("locked", false) else Color.WHITE)
 	ride_btn.visible = g.riding != null
-	fly_btn.visible = g.jetpak and g.riding == null
+	fly_btn.visible = (g.jetpak or g.gm_fly) and g.riding == null
 	fly_btn.text = "İn" if g.flying else "Uç"
 	var w: Dictionary = D.WEAPONS[g.weapon]
 	var wt: String = w["name"]

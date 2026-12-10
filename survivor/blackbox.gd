@@ -48,6 +48,30 @@ func _ready() -> void:
 	_th.start(_watch)
 
 
+var paused := false
+var _frame_t := 0
+var worst_frame := 0   # son birkaç saniyedeki en uzun kare (ms)
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if not paused:
+				paused = true
+				note("Oyun arka plana alındı / ekran kapandı")
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			if paused:
+				paused = false
+				beat = Time.get_ticks_msec()
+				note("Oyuna geri dönüldü")
+
+func _process(_d: float) -> void:
+	var now := Time.get_ticks_msec()
+	if _frame_t > 0:
+		worst_frame = maxi(worst_frame, now - _frame_t)
+	_frame_t = now
+	if Engine.get_process_frames() % 180 == 0:
+		worst_frame = 0
+
 func _pre() -> void:
 	mark(19)
 
@@ -84,6 +108,8 @@ func _watch() -> void:
 	while not _quit:
 		OS.delay_msec(500)
 		var d := Time.get_ticks_msec() - beat
+		if paused:
+			continue
 		if active and d > 4000 and (not _written or d > _worst + 5000):
 			_written = true
 			_worst = d

@@ -344,12 +344,13 @@ func _process(delta):
 	var dp := flat_pos().distance_to(ppos)
 	# uzaktakiler daha seyrek düşünür
 	if not tamed and not raid and state in ["gez", "kac"]:
-		if dp > 140.0:
+		var far: float = [70.0, 105.0, 140.0][g.quality]
+		if dp > far:
 			model.visible = false
 			if Engine.get_process_frames() % 30 != get_instance_id() % 30:
 				return
 			delta *= 30.0
-		elif dp > 60.0:
+		elif dp > far * 0.45:
 			model.visible = true
 			if Engine.get_process_frames() % 6 != get_instance_id() % 6:
 				return
