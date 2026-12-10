@@ -78,39 +78,63 @@ static func mat(c: Color, glow := 0.0) -> StandardMaterial3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return m
 
+# Aynı renk ve parlaklıktaki parçalar tek materyali paylaşır (telefon belleği için önemli).
+static var _mat_cache := {}
+
+static func smat(c: Color, glow := 0.0) -> StandardMaterial3D:
+	# renkler 1/40 adımlara yuvarlanır: göz farkı görmez, materyal sayısı çok azalır
+	var q := Color(roundf(c.r * 40.0) / 40.0, roundf(c.g * 40.0) / 40.0, roundf(c.b * 40.0) / 40.0, roundf(c.a * 20.0) / 20.0)
+	var key := "%d_%d_%d_%d_%d" % [int(q.r * 40.0), int(q.g * 40.0), int(q.b * 40.0), int(q.a * 20.0), int(glow * 20.0)]
+	if not _mat_cache.has(key):
+		_mat_cache[key] = mat(q, glow)
+	return _mat_cache[key]
+
 static func _mi(parent: Node3D, mesh: Mesh, pos: Vector3, c: Color, glow := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.position = pos
-	mi.material_override = mat(c, glow)
+	mi.material_override = smat(c, glow)
 	parent.add_child(mi)
 	return mi
 
+static var _mesh_cache := {}
+
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, c: Color, glow := 0.0) -> MeshInstance3D:
-	var m := BoxMesh.new()
-	m.size = size
-	return _mi(parent, m, pos, c, glow)
+	var key := "b%.2f_%.2f_%.2f" % [size.x, size.y, size.z]
+	if not _mesh_cache.has(key):
+		var m := BoxMesh.new()
+		m.size = size
+		_mesh_cache[key] = m
+	return _mi(parent, _mesh_cache[key], pos, c, glow)
 
 static func _cyl(parent: Node3D, r: float, h: float, pos: Vector3, c: Color, r2 := -1.0, glow := 0.0) -> MeshInstance3D:
-	var m := CylinderMesh.new()
-	m.top_radius = r
-	m.bottom_radius = r if r2 < 0.0 else r2
-	m.height = h
-	m.radial_segments = 10
-	m.rings = 1
-	return _mi(parent, m, pos, c, glow)
+	var key := "c%.2f_%.2f_%.2f" % [r, r if r2 < 0.0 else r2, h]
+	if not _mesh_cache.has(key):
+		var m := CylinderMesh.new()
+		m.top_radius = r
+		m.bottom_radius = r if r2 < 0.0 else r2
+		m.height = h
+		m.radial_segments = 10
+		m.rings = 1
+		_mesh_cache[key] = m
+	return _mi(parent, _mesh_cache[key], pos, c, glow)
 
 static func _sphere(parent: Node3D, r: float, pos: Vector3, c: Color, glow := 0.0) -> MeshInstance3D:
-	var m := SphereMesh.new()
-	m.radius = r
-	m.height = r * 2.0
-	m.radial_segments = 12
-	m.rings = 6
-	return _mi(parent, m, pos, c, glow)
+	var key := "s%.2f" % r
+	if not _mesh_cache.has(key):
+		var m := SphereMesh.new()
+		m.radius = r
+		m.height = r * 2.0
+		m.radial_segments = 12
+		m.rings = 6
+		_mesh_cache[key] = m
+	return _mi(parent, _mesh_cache[key], pos, c, glow)
 
 func _paint(name: String, c: Color):
 	var mi: MeshInstance3D = parts[name]
-	(mi.material_override as StandardMaterial3D).albedo_color = c
+	var m := (mi.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+	m.albedo_color = c
+	mi.material_override = m
 
 func set_cloth(level: int):
 	if level == cloth:

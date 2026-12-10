@@ -165,6 +165,7 @@ static func building(id: String) -> Node3D:
 			var dome := P._sphere(n, 14.0, Vector3.ZERO, Color(0.4, 0.75, 1.0, 0.12), 0.6)
 			dome.name = "kubbe"
 			dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			dome.material_override = dome.material_override.duplicate()
 			(dome.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
 			(dome.material_override as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		"isinlanma":

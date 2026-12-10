@@ -103,10 +103,16 @@ func _ready():
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var t0 := Time.get_ticks_msec()
+	var step := func(t: String):
+		lb.text = t
+		await get_tree().process_frame
+		await get_tree().process_frame
+	await step.call("Ada şekilleniyor... (1/5)")
 	terrain = Terrain.new()
 	terrain.build_cache()
 	print("arazi önbelleği: ", Time.get_ticks_msec() - t0, " ms")
 	start_pos = _find_start()
+	await step.call("Deniz, çimen ve bulutlar... (2/5)")
 	world = World.new()
 	add_child(world)
 	world.setup(self, quality)
@@ -119,11 +125,14 @@ func _ready():
 	cam.far = 900
 	add_child(cam)
 	_update_cam(1.0)
+	await step.call("Ağaçlar ve cevherler... (3/5)")
 	_place_resources()
 	print("kaynaklar: ", Time.get_ticks_msec() - t0, " ms")
+	await step.call("Yaratıklar uyanıyor... (4/5)")
 	_make_npcs()
 	_make_spawn_groups()
 	print("yaratıklar: ", Time.get_ticks_msec() - t0, " ms, ", animals.size(), " yaratık, ", resources.size(), " kaynak")
+	await step.call("Hazırlanıyor... (5/5)")
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
@@ -137,7 +146,7 @@ func _load_settings():
 	if cf.load(SETTINGS) == OK:
 		quality = cf.get_value("a", "kalite", 2)
 	elif OS.has_feature("mobile"):
-		quality = 1
+		quality = 0
 
 func set_quality(q: int):
 	var cf := ConfigFile.new()
