@@ -47,7 +47,7 @@ func _ready():
 			break
 	g.player.position = Vector3(ore["pos"].x + 1.3, 0, ore["pos"].y)
 	g._find_target()
-	check(g.target.get("locked", false), "demir taş baltayla kilitli")
+	check(g.target.get("locked", false), "demir taş baltayla kilitli (hedef: %s)" % g.target.get("label", "yok"))
 
 	# 3) ilk üretim
 	g.player.position = Vector3(g.start_pos.x, 0, g.start_pos.y)
@@ -113,7 +113,7 @@ func _ready():
 		if g.target.get("type", "") in ["besle", "uyut"]:
 			g._act()
 		k += 1
-	check(trike.tamed, "triceratops evcilleşti (%d yem)" % k)
+	check(trike.tamed, "triceratops evcilleşti (%d yem) hedef: %s, durum %s, puan %.0f/%.0f" % [k, g.target.get("label", "yok"), trike.state, trike.tame_pts, trike.tame_need])
 
 	# 7) binme
 	_stand_by(trike)
