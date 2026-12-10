@@ -193,6 +193,9 @@ func take_hit(amount: float, torp: float, attacker):
 	if mood == "kac":
 		state = "kac"
 		think = 5.0
+	elif g.peace:
+		state = "kac"
+		think = 4.0
 	elif not (attacker is String):
 		prey = attacker
 		state = "saldir"
@@ -303,11 +306,16 @@ func _bite():
 	if info.has("spit"):
 		g.spit_fx(position + Vector3(0, top * 0.7, 0), Vector3(_prey_pos().x, 1.0, _prey_pos().y))
 	if prey == null:
+		if g.peace:
+			state = "gez"
+			return
 		g.damage_player(dmg, info["name"], self)
 	else:
 		g.animal_hit(prey, dmg, 0.0, self)
 
 func _look_for_prey():
+	if g.peace:
+		return
 	var aggro := 13.0 + float(info["size"]) * 2.5
 	if raid:
 		aggro = 30.0
@@ -326,6 +334,7 @@ func _look_for_prey():
 func _process(delta):
 	if g == null or g.paused_world:
 		return
+	KaraKutu.mark(18, kind)
 	attack_cd = maxf(attack_cd - delta, 0.0)
 	eat_cd = maxf(eat_cd - delta, 0.0)
 	if hurt_t > 0.0:
@@ -366,7 +375,7 @@ func _process(delta):
 			torpor -= maxtorpor * 0.006 * delta
 			if torpor <= 0.0:
 				torpor = 0.0
-				state = "saldir" if info["mood"] != "kac" else "kac"
+				state = "saldir" if info["mood"] != "kac" and not g.peace else "kac"
 				prey = null
 				think = 5.0
 				tame_pts *= 0.5

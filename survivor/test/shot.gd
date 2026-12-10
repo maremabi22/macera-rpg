@@ -18,6 +18,7 @@ func _ready():
 		await g.loaded
 	await _wait(0.5)
 	await _shot("01_menu")
+	g.peace = false
 	g.start_game(true)
 	await _wait(2.0)
 	await _shot("02_baslangic")

@@ -38,6 +38,10 @@ var trade_title: Label
 var trade_npc = null
 var region_label: Label
 var fps_label: Label
+var gm: GMKonsol
+var gm_btn: Button
+var report_panel: PanelContainer
+var report_label: Label
 var banner: Label
 var dead_label: Label
 
@@ -280,12 +284,23 @@ func setup(game):
 	fps_label = _label("", 13, Color(0.8, 0.8, 0.8))
 	fps_label.position = Vector2(14, 196)
 	root.add_child(fps_label)
+	gm_btn = _button("GM", 15, Color(0.35, 0.2, 0.55, 0.9))
+	gm_btn.position = Vector2(80, 194)
+	gm_btn.custom_minimum_size = Vector2(56, 34)
+	gm_btn.pressed.connect(open_gm)
+	root.add_child(gm_btn)
 
 	_build_craft()
 	_build_big_map()
 	_build_pets()
 	_build_trade()
 	_build_menu()
+	_build_report()
+	gm = GMKonsol.new()
+	gm.g = g
+	gm.hud = self
+	gm.visible = false
+	root.add_child(gm)
 
 # ---------------- üretim / çanta ----------------
 func _build_craft():
@@ -326,6 +341,9 @@ func _build_craft():
 	craft_title = _label("Üretim", 24, Color(1, 0.85, 0.5))
 	craft_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(craft_title)
+	var dr := _button("Donma Raporu", 16, Color(0.4, 0.15, 0.15, 0.9))
+	dr.pressed.connect(func(): show_report(""))
+	top.add_child(dr)
 	var close := _button("Kapat ✕", 20, Color(0.5, 0.2, 0.2, 0.9))
 	close.pressed.connect(toggle_craft)
 	top.add_child(close)
@@ -345,8 +363,13 @@ func toggle_craft():
 	if on:
 		refresh_craft()
 
+func open_gm():
+	close_panels()
+	gm.open()
+	gm.move_to_front()
+
 func any_panel_open() -> bool:
-	return craft_panel.visible or map_big.visible or pets_panel.visible or trade_panel.visible or menu_panel.visible
+	return gm.visible or craft_panel.visible or map_big.visible or pets_panel.visible or trade_panel.visible or menu_panel.visible
 
 func close_panels():
 	craft_panel.visible = false
@@ -798,6 +821,10 @@ func _build_menu():
 	qb.custom_minimum_size = Vector2(0, 50)
 	qb.pressed.connect(func(): g.set_quality((g.quality + 1) % 3))
 	vb.add_child(qb)
+	var rb := _button("Donma Raporu (/donma)", 18, Color(0.45, 0.15, 0.15, 0.95))
+	rb.custom_minimum_size = Vector2(0, 44)
+	rb.pressed.connect(func(): show_report(""))
+	vb.add_child(rb)
 	var keys := _label("Klavye: WASD yürü · Shift koş · E/Boşluk eylem · C üret · F ye · M harita · R in · Q silah · J uç · P dostlar", 14, Color(0.6, 0.6, 0.6))
 	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(keys)
@@ -806,6 +833,40 @@ func show_menu(has_save: bool):
 	menu_panel.visible = true
 	var c: Button = menu_panel.find_child("devam", true, false)
 	c.visible = has_save
+	var rep := KaraKutu.take_new_report()
+	if rep != "":
+		show_report("⚠ Oyun son açılışta dondu! Bu ekranın görüntüsünü alıp gönder:\n\n" + rep)
+
+# ---------------- donma raporu ----------------
+func _build_report():
+	report_panel = PanelContainer.new()
+	var st := _style(Color(0.22, 0.04, 0.04, 0.96), 14)
+	st.set_content_margin_all(16)
+	report_panel.add_theme_stylebox_override("panel", st)
+	report_panel.set_anchors_preset(Control.PRESET_CENTER)
+	report_panel.position = Vector2(-380, -250)
+	report_panel.custom_minimum_size = Vector2(760, 0)
+	report_panel.visible = false
+	root.add_child(report_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	report_panel.add_child(vb)
+	report_label = _label("", 16, Color(1, 0.85, 0.85))
+	report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	report_label.custom_minimum_size.x = 720
+	vb.add_child(report_label)
+	var close := _button("Kapat", 20, Color(0.5, 0.2, 0.2, 0.95))
+	close.custom_minimum_size = Vector2(0, 50)
+	close.pressed.connect(func(): report_panel.visible = false)
+	vb.add_child(close)
+
+func show_report(text: String):
+	if text == "":
+		var r := KaraKutu.last_report()
+		text = ("Son donma kaydı (ekran görüntüsünü gönder):\n\n" + r) if r != "" else "Donma kaydı yok. Oyun hiç 4 saniyeden uzun donmadı."
+	report_label.text = text.strip_edges()
+	report_panel.visible = true
+	report_panel.move_to_front()
 
 func show_banner(text: String):
 	banner.text = text

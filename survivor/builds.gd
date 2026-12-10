@@ -201,12 +201,13 @@ static func resource(kind: String, rng: RandomNumberGenerator) -> Node3D:
 				d.rotation = Vector3(PI * 0.5, rng.randf() * PI, 0)
 		"ot":
 			# sarımsı uzun sazlar: yeşil çimenden kolayca ayrılsın
-			for i in 8:
-				var b := P._cyl(n, 0.0, 1.3, Vector3(rng.randf_range(-0.3, 0.3), 0.65, rng.randf_range(-0.3, 0.3)), Color(0.88, 0.78, 0.38), 0.06)
-				b.rotation.z = rng.randf_range(-0.35, 0.35)
+			# uzun, parlak sarı sazlar ve beyaz püsküller: gündüz de uzaktan seçilsin
+			for i in 9:
+				var b := P._cyl(n, 0.0, 2.1, Vector3(rng.randf_range(-0.35, 0.35), 1.05, rng.randf_range(-0.35, 0.35)), Color(1.0, 0.82, 0.22), 0.07, 0.35)
+				b.rotation.z = rng.randf_range(-0.3, 0.3)
 				b.rotation.x = rng.randf_range(-0.2, 0.2)
-			for i in 3:
-				P._sphere(n, 0.09, Vector3(rng.randf_range(-0.25, 0.25), 1.25, rng.randf_range(-0.25, 0.25)), Color(0.75, 0.55, 0.3)).scale = Vector3(0.6, 1.6, 0.6)
+			for i in 4:
+				P._sphere(n, 0.13, Vector3(rng.randf_range(-0.3, 0.3), 2.05, rng.randf_range(-0.3, 0.3)), Color(1.0, 0.97, 0.85), 0.5).scale = Vector3(0.7, 1.8, 0.7)
 		"cali":
 			P._sphere(n, 0.5, Vector3(0, 0.4, 0), Color(0.2, 0.5, 0.2)).scale = Vector3(1, 0.8, 1)
 			for i in 6:

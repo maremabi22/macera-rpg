@@ -81,6 +81,10 @@ var warn_t := 0.0
 var was_night := false
 var harvest_t := 0.0
 var res_t := 0.0
+var peace := true     # barış modu: yaratıklar saldırmaz (test için, GM: /baris)
+var god := false      # ölümsüzlük (GM: /olumsuz)
+var gm_speed := 1.0   # yürüme hızı çarpanı (GM: /hiz)
+var kk: KaraKutu   # donma kaydedici
 var fps_low_t := 0
 var lighten_level := 0
 var region := ""
@@ -89,6 +93,8 @@ var pet_names := ["Pamuk", "Karabaş", "Boncuk", "Tarçın", "Fındık", "Zeytin
 
 func _ready():
 	randomize()
+	kk = KaraKutu.new()
+	add_child(kk)
 	_load_settings()
 	_make_env()
 	var loading := CanvasLayer.new()
@@ -148,12 +154,20 @@ func _load_settings():
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS) == OK:
 		quality = cf.get_value("a", "kalite", 2)
+		peace = cf.get_value("a", "baris", true)
 	elif OS.has_feature("mobile"):
 		quality = 0
+
+func save_settings():
+	var cf := ConfigFile.new()
+	cf.set_value("a", "kalite", quality)
+	cf.set_value("a", "baris", peace)
+	cf.save(SETTINGS)
 
 func set_quality(q: int):
 	var cf := ConfigFile.new()
 	cf.set_value("a", "kalite", q)
+	cf.set_value("a", "baris", peace)
 	cf.save(SETTINGS)
 	get_tree().reload_current_scene()
 
@@ -505,6 +519,8 @@ func in_shield(p: Vector2) -> bool:
 	return false
 
 func toast(t: String, c := Color.WHITE):
+	if kk:
+		kk.note(t)
 	if hud:
 		hud.toast(t, c)
 
@@ -718,11 +734,18 @@ func load_game() -> bool:
 
 # ---------------------------------------------------------------- her kare
 func _process(delta):
+	if kk == null:
+		return
 	if not is_loaded:
+		kk.tick(21)
 		return
 	if paused_world:
+		kk.tick(22)
 		_update_env(delta)
 		return
+	kk.tick(0)
+	if Engine.get_process_frames() % 60 == 0:
+		_kk_info()
 	play_time += delta
 	day_t = fmod(day_t + delta / DAY_LEN, 1.0)
 	act_cd = maxf(act_cd - delta, 0.0)
@@ -732,35 +755,63 @@ func _process(delta):
 		if dead_t <= 0.0:
 			_respawn()
 	else:
+		kk.tick(1)
 		_move(delta)
+		kk.tick(2)
 		_survival(delta)
+		kk.tick(3)
 		_find_target()
 		var want_act: bool = hud.act_held or Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_SPACE)
 		if want_act and act_cd <= 0.0 and not hud.any_panel_open():
+			kk.tick(4)
 			_act()
+	kk.tick(5)
 	_projectiles(delta)
+	kk.tick(6)
 	_turrets(delta)
+	kk.tick(7)
 	_harvesters(delta)
+	kk.tick(8)
 	_night_raids()
 	if Engine.get_process_frames() % 60 == 0:
+		kk.tick(9)
 		_auto_lighten()
 	res_t += delta
 	if res_t > 1.0:
+		kk.tick(10)
 		_respawn_resources(res_t)
 		res_t = 0.0
 	spawn_timer -= delta
 	if spawn_timer <= 0.0:
+		kk.tick(11)
 		spawn_timer = 12.0
 		_respawn_animals()
 		_discover()
+	kk.tick(12)
 	_update_cam(delta)
+	kk.tick(13)
 	_update_env(delta)
+	kk.tick(14)
 	_anim_buildings(delta)
+	kk.tick(15)
 	hud.refresh(delta)
 	save_t += delta
 	if save_t > 30.0:
+		kk.tick(16)
 		save_t = 0.0
 		save_game()
+	kk.tick(17)
+
+func _kk_info():
+	var p := player_flat()
+	var active := 0
+	for a in animals:
+		if a.model.visible:
+			active += 1
+	kk.info = "%d FPS · %s (x %d, z %d) · %s · yaratık %d (görünen %d) · bina %d · mermi %d · kalite %d · hafifletme %d · çağ %d%s%s" % [
+		Engine.get_frames_per_second(), terrain.region_name(p.x, p.y), int(p.x), int(p.y), clock_text(),
+		animals.size(), active, buildings.size(), projectiles.size(), quality, lighten_level, era,
+		" · binekte" if riding != null else "", " · uçuyor" if flying else ""]
 
 func _unhandled_input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -783,6 +834,9 @@ func _unhandled_input(e):
 				toggle_fly()
 			KEY_ESCAPE:
 				hud.close_panels()
+				hud.gm.close()
+			KEY_SLASH, KEY_F1:
+				hud.open_gm()
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			cam_zoom = clampf(cam_zoom - 0.1, 0.5, 2.5)
@@ -802,7 +856,7 @@ func _move(delta):
 		dir = dir.normalized()
 	var want_run: bool = (hud.run_on or Input.is_key_pressed(KEY_SHIFT)) and dir.length() > 0.1
 	var running := want_run and stamina > 3.0 and not on_boat and not flying
-	var speed: float = 5.0 * (1.0 + 0.02 * stats["hiz"])
+	var speed: float = 5.0 * (1.0 + 0.02 * stats["hiz"]) * gm_speed
 	if riding != null:
 		speed = float(riding.info.get("ride_speed", float(riding.info["speed"]) * 1.25))
 	elif flying:
@@ -949,7 +1003,7 @@ func _survival(delta):
 		_die()
 
 func damage_player(dmg: float, who: String, attacker = null):
-	if player_dead:
+	if player_dead or god:
 		return
 	if riding != null:
 		animal_hit(riding, dmg, 0.0, attacker)
@@ -1795,7 +1849,7 @@ func _teleport(from_b: Dictionary):
 func _night_raids():
 	var night := is_night()
 	if night and not was_night:
-		if era >= 1 and buildings.filter(func(b): return not b.get("npc", false)).size() >= 3:
+		if era >= 1 and not peace and buildings.filter(func(b): return not b.get("npc", false)).size() >= 3:
 			_start_raid()
 	elif not night and was_night:
 		for a in animals:
