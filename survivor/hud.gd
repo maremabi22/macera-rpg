@@ -26,8 +26,17 @@ var inv_grid: GridContainer
 var recipe_list: VBoxContainer
 var craft_title: Label
 var menu_panel: Panel
-var end_panel: Panel
-var end_label: Label
+var weapon_btn: Button
+var fly_btn: Button
+var pets_btn: Button
+var pets_panel: Panel
+var pets_list: VBoxContainer
+var pets_tab := "dostlar"
+var trade_panel: Panel
+var trade_list: VBoxContainer
+var trade_title: Label
+var trade_npc = null
+var region_label: Label
 var banner: Label
 var dead_label: Label
 
@@ -161,7 +170,7 @@ func setup(game):
 	# --- hedef bilgisi ---
 	target_label = _label("", 18)
 	target_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	target_label.position = Vector2(-300, -190)
+	target_label.position = Vector2(-300, -240)
 	target_label.custom_minimum_size = Vector2(600, 0)
 	target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(target_label)
@@ -237,10 +246,42 @@ func setup(game):
 	ride_btn.visible = false
 	root.add_child(ride_btn)
 
+	weapon_btn = _button("Silah", 14, Color(0.45, 0.2, 0.2, 0.9))
+	weapon_btn.clip_text = true
+	weapon_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	weapon_btn.position = Vector2(-440, -110)
+	weapon_btn.custom_minimum_size = Vector2(110, 80)
+	weapon_btn.size = Vector2(110, 80)
+	weapon_btn.pressed.connect(func(): g.cycle_weapon())
+	root.add_child(weapon_btn)
+	fly_btn = _button("Uç", 18, Color(0.2, 0.35, 0.55, 0.9))
+	fly_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	fly_btn.position = Vector2(-440, -210)
+	fly_btn.custom_minimum_size = Vector2(110, 80)
+	fly_btn.size = Vector2(110, 80)
+	fly_btn.pressed.connect(func(): g.toggle_fly())
+	fly_btn.visible = false
+	root.add_child(fly_btn)
+	pets_btn = _button("Dostlar", 18, Color(0.2, 0.45, 0.35, 0.9))
+	pets_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pets_btn.position = Vector2(-182, 222)
+	pets_btn.custom_minimum_size = Vector2(170, 50)
+	pets_btn.size = Vector2(170, 50)
+	pets_btn.pressed.connect(toggle_pets)
+	root.add_child(pets_btn)
+	region_label = _label("", 15, Color(0.8, 0.95, 0.8))
+	region_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	region_label.position = Vector2(-182, 278)
+	region_label.custom_minimum_size = Vector2(170, 0)
+	region_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	region_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root.add_child(region_label)
+
 	_build_craft()
 	_build_big_map()
+	_build_pets()
+	_build_trade()
 	_build_menu()
-	_build_end()
 
 # ---------------- üretim / çanta ----------------
 func _build_craft():
@@ -294,10 +335,240 @@ func _build_craft():
 	sc.add_child(recipe_list)
 
 func toggle_craft():
-	craft_panel.visible = not craft_panel.visible
-	if craft_panel.visible:
-		map_big.visible = false
+	var on := not craft_panel.visible
+	close_panels()
+	craft_panel.visible = on
+	if on:
 		refresh_craft()
+
+func any_panel_open() -> bool:
+	return craft_panel.visible or map_big.visible or pets_panel.visible or trade_panel.visible or menu_panel.visible
+
+func close_panels():
+	craft_panel.visible = false
+	map_big.visible = false
+	pets_panel.visible = false
+	trade_panel.visible = false
+
+func _make_panel(title: String) -> Array:
+	var pn := Panel.new()
+	pn.add_theme_stylebox_override("panel", _style(Color(0.08, 0.09, 0.1, 0.94), 18))
+	pn.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pn.offset_left = 80
+	pn.offset_right = -80
+	pn.offset_top = 30
+	pn.offset_bottom = -30
+	pn.visible = false
+	root.add_child(pn)
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.offset_left = 16
+	vb.offset_right = -16
+	vb.offset_top = 14
+	vb.offset_bottom = -14
+	vb.add_theme_constant_override("separation", 8)
+	pn.add_child(vb)
+	var top := HBoxContainer.new()
+	vb.add_child(top)
+	var tl := _label(title, 24, Color(1, 0.85, 0.5))
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(tl)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(sc)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 8)
+	sc.add_child(list)
+	return [pn, top, tl, list]
+
+# ---------------- dostlar (evcil yaratıklar) ve ansiklopedi ----------------
+func _build_pets():
+	var r := _make_panel("Dostlar")
+	pets_panel = r[0]
+	pets_list = r[3]
+	var top: HBoxContainer = r[1]
+	for t in [["dostlar", "Dostlarım"], ["ansiklopedi", "Ansiklopedi"]]:
+		var b := _button(t[1], 18, Color(0.2, 0.35, 0.3, 0.95))
+		var id: String = t[0]
+		b.pressed.connect(func():
+			pets_tab = id
+			refresh_pets())
+		top.add_child(b)
+	var close := _button("Kapat ✕", 20, Color(0.5, 0.2, 0.2, 0.9))
+	close.pressed.connect(toggle_pets)
+	top.add_child(close)
+
+func toggle_pets():
+	var on := not pets_panel.visible
+	close_panels()
+	pets_panel.visible = on
+	if on:
+		refresh_pets()
+
+func refresh_pets():
+	for c in pets_list.get_children():
+		c.queue_free()
+	if pets_tab == "ansiklopedi":
+		_refresh_dex()
+		return
+	var ps: Array = g.pets()
+	if ps.is_empty():
+		pets_list.add_child(_label("Henüz evcil dostun yok.\nNasıl evcilleştirilir: Dodo ve Yaban Domuzu gibi uysal yaratıkları elinde yemle besle.\nDiğerlerini sopa, sapan ya da narkotik okla bayılt (mor bar), sonra sevdiği yemle besle.\nYem tarifleri Kamp Ateşi'nde: Otçul Yemi, Etçil Yemi; Ergitme Ocağı'nda Dev Yemi.", 17, Color(0.85, 0.85, 0.85)))
+		return
+	var allrow := HBoxContainer.new()
+	for t in [["Hepsi takip etsin", "takip"], ["Hepsi beklesin", "bekle"]]:
+		var b := _button(t[0], 17, Color(0.25, 0.35, 0.45, 0.95))
+		var m: String = t[1]
+		b.pressed.connect(func():
+			g.pets_all(m)
+			refresh_pets())
+		allrow.add_child(b)
+	pets_list.add_child(allrow)
+	for a in ps:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", _style(Color(0.16, 0.2, 0.18, 0.95), 10))
+		var hb := HBoxContainer.new()
+		p.add_child(hb)
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(vb)
+		var title := "%s — %s Sv.%d" % [a.pet_name, a.info["name"], a.lvl]
+		vb.add_child(_label(title, 19, Color(0.7, 1.0, 0.7)))
+		var extra := []
+		if a.can_ride():
+			extra.append("binilebilir")
+		if a.is_flyer():
+			extra.append("uçar")
+		if a.is_sea():
+			extra.append("yüzer")
+		if a.info.has("gather"):
+			var gl := []
+			for k in a.info["gather"]:
+				gl.append(D.RES[k]["name"] if D.RES.has(k) else k)
+			extra.append("toplar: " + ", ".join(gl))
+		var d: float = a.flat_pos().distance_to(g.player_flat())
+		vb.add_child(_label("Can %d/%d · Hasar %d · %s · %dm uzakta%s" % [int(a.hp), int(a.maxhp), int(a.dmg),
+			"Takip ediyor" if a.mode == "takip" else "Bekliyor", int(d), ("  (" + ", ".join(extra) + ")") if extra.size() > 0 else ""], 15, Color(0.85, 0.85, 0.85)))
+		var mb := _button("Beklesin" if a.mode == "takip" else "Takip etsin", 16, Color(0.25, 0.35, 0.45, 0.95))
+		mb.pressed.connect(func():
+			g.pet_toggle(a)
+			refresh_pets())
+		hb.add_child(mb)
+		var rb := _button("Serbest bırak", 16, Color(0.5, 0.2, 0.2, 0.95))
+		rb.pressed.connect(func():
+			g.pet_release(a)
+			refresh_pets())
+		hb.add_child(rb)
+		pets_list.add_child(p)
+
+func _refresh_dex():
+	var seen := 0
+	for k in D.ANIMALS:
+		if g.seen.has(k):
+			seen += 1
+	pets_list.add_child(_label("Keşfedilen türler: %d/%d · Evcilleştirilen türler: %d" % [seen, D.ANIMALS.size(), g.tamed_kinds.size()], 18, Color(0.7, 0.9, 1.0)))
+	for k in D.ANIMALS:
+		var info: Dictionary = D.ANIMALS[k]
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", _style(Color(0.16, 0.18, 0.22, 0.95), 10))
+		var vb := VBoxContainer.new()
+		p.add_child(vb)
+		if not g.seen.has(k):
+			vb.add_child(_label("??? — henüz görmedin", 17, Color(0.5, 0.5, 0.5)))
+			pets_list.add_child(p)
+			continue
+		var t: String = info["name"]
+		if g.tamed_kinds.has(k):
+			t += "  ✔ evcilleştirdin (%d)" % g.tamed_kinds[k]
+		vb.add_child(_label(t, 18, Color(1, 0.9, 0.6)))
+		var mood: String = {"kac": "Ürkek: kaçar", "sakin": "Sakin: vurulunca saldırır", "vahsi": "Vahşi: görünce saldırır"}[info["mood"]]
+		var lines := [mood]
+		if info.has("tame"):
+			var fl := []
+			for f in D.foods_for(k):
+				fl.append(D.item_name(f))
+			lines.append(("Elden beslenir" if info.get("passive", false) else "Bayılt ve besle") + " · Yem: " + ", ".join(fl))
+		else:
+			lines.append("Evcilleştirilemez")
+		var ab := []
+		if info.get("ride", false):
+			ab.append("binilebilir")
+		if info.get("fly", false):
+			ab.append("uçar")
+		if info.get("sea", false):
+			ab.append("denizde yüzer")
+		if info.has("gather"):
+			ab.append("kaynak toplar")
+		if ab.size() > 0:
+			lines.append("Özellik: " + ", ".join(ab))
+		var dl := []
+		for d in info["drops"]:
+			dl.append(D.item_name(d))
+		lines.append("Ganimet: " + ", ".join(dl))
+		var l := _label("\n".join(lines), 15, Color(0.85, 0.85, 0.85))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(l)
+		pets_list.add_child(p)
+
+# ---------------- takas ----------------
+func _build_trade():
+	var r := _make_panel("Takas")
+	trade_panel = r[0]
+	trade_title = r[2]
+	trade_list = r[3]
+	var close := _button("Kapat ✕", 20, Color(0.5, 0.2, 0.2, 0.9))
+	close.pressed.connect(close_panels)
+	r[1].add_child(close)
+
+func open_trade(npc):
+	close_panels()
+	trade_npc = npc
+	trade_panel.visible = true
+	refresh_trade()
+
+func refresh_trade():
+	for c in trade_list.get_children():
+		c.queue_free()
+	var d: Dictionary = trade_npc["data"]
+	trade_title.text = d["name"]
+	var hello := _label("“" + d["hello"] + "”", 17, Color(0.9, 0.9, 0.75))
+	hello.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	trade_list.add_child(hello)
+	for o in d["offers"]:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", _style(Color(0.2, 0.18, 0.14, 0.95), 10))
+		var hb := HBoxContainer.new()
+		p.add_child(hb)
+		var rt := RichTextLabel.new()
+		rt.bbcode_enabled = true
+		rt.fit_content = true
+		rt.scroll_active = false
+		rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rt.add_theme_font_size_override("normal_font_size", 17)
+		var locked: bool = o["era"] > g.era
+		var txt := "Ver: "
+		for k in o["give"]:
+			var have: int = g.inv.get(k, 0)
+			txt += "[color=%s]%s %d/%d[/color]  " % ["#8f8" if have >= o["give"][k] else "#f88", D.item_name(k), have, o["give"][k]]
+		txt += "   →   Al: [color=#ffd060]"
+		for k in o["get"]:
+			txt += "%s x%d  " % [D.item_name(k), o["get"][k]]
+		txt += "[/color]"
+		if locked:
+			txt += "\n[color=#999]%s gelince açılır[/color]" % D.ERAS[o["era"]]["name"]
+		rt.text = txt
+		hb.add_child(rt)
+		var b := _button("Takas", 18, Color(0.55, 0.4, 0.15, 0.95))
+		b.custom_minimum_size = Vector2(110, 50)
+		b.disabled = locked or not g.can_trade(o)
+		b.pressed.connect(func():
+			g.trade(o)
+			refresh_trade())
+		hb.add_child(b)
+		trade_list.add_child(p)
 
 func refresh_craft():
 	if not craft_panel.visible:
@@ -310,6 +581,8 @@ func refresh_craft():
 		"Alet: " + D.TOOLS[g.tool],
 		"Giysi: " + D.CLOTHES[g.cloth],
 		"Tekne: " + D.BOATS[g.boat],
+		"Silah: " + D.WEAPONS[g.weapon]["name"],
+		"Seviye: %d" % g.level,
 	]
 	for t in info:
 		var l := _label(t, 16, Color(0.7, 0.9, 1.0))
@@ -333,6 +606,35 @@ func refresh_craft():
 		inv_grid.add_child(_label("x" + str(g.inv[k]), 16, Color(1, 0.9, 0.6)))
 	if not any:
 		inv_grid.add_child(_label("Çantan boş. Bir şeyler topla!", 15, Color(0.7, 0.7, 0.7)))
+		inv_grid.add_child(Control.new())
+	# statlar
+	inv_grid.add_child(_label("Statlar (puan: %d)" % g.stat_pts, 19, Color(0.8, 0.6, 1.0)))
+	inv_grid.add_child(Control.new())
+	for sid in D.STATS:
+		var st: Dictionary = D.STATS[sid]
+		var l := _label("%s: %d" % [st["name"], g.stats[sid]], 16)
+		l.tooltip_text = st["desc"]
+		inv_grid.add_child(l)
+		var pb := _button("+", 18, Color(0.4, 0.25, 0.55, 0.95))
+		pb.custom_minimum_size = Vector2(44, 34)
+		pb.disabled = g.stat_pts <= 0
+		var sid2: String = sid
+		pb.pressed.connect(func(): g.add_stat(sid2))
+		inv_grid.add_child(pb)
+	var sd := _label("Can %d · Enerji %d · Hasar x%.2f" % [int(g.maxhp), int(g.maxst), g.dmg_mult()], 14, Color(0.75, 0.75, 0.75))
+	inv_grid.add_child(sd)
+	inv_grid.add_child(Control.new())
+	# alet rehberi
+	inv_grid.add_child(_label("Alet Rehberi", 19, Color(0.7, 0.9, 1.0)))
+	inv_grid.add_child(Control.new())
+	for i in D.TOOLS.size():
+		var have: bool = g.tool >= i
+		var tl := _label(("✔ " if have else "✖ ") + D.TOOLS[i], 15, Color(0.6, 1.0, 0.6) if have else Color(0.75, 0.75, 0.75))
+		inv_grid.add_child(tl)
+		var gl := _label(D.TOOL_GUIDE[i], 13, Color(0.8, 0.8, 0.7))
+		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		gl.custom_minimum_size.x = 150
+		inv_grid.add_child(gl)
 	craft_title.text = "Üretim — " + D.ERAS[g.era]["name"]
 	for era_i in range(g.era, -1, -1):
 		var head := _label("— " + D.ERAS[era_i]["name"] + " —", 18, D.ERAS[era_i]["color"])
@@ -343,6 +645,8 @@ func refresh_craft():
 			recipe_list.add_child(_recipe_row(r))
 	if g.era + 1 < D.ERAS.size():
 		recipe_list.add_child(_label("Sonraki çağ: " + D.ERAS[g.era + 1]["name"] + " (çağ hedefini kurunca açılır)", 15, Color(0.6, 0.6, 0.6)))
+	else:
+		recipe_list.add_child(_label("En ileri çağdasın. Macera bitmez: alfaları avla, tüm türleri evcilleştir!", 15, Color(0.7, 0.7, 1.0)))
 
 func _recipe_row(r: Dictionary) -> Control:
 	var p := PanelContainer.new()
@@ -405,9 +709,9 @@ func _build_big_map():
 	root.add_child(map_big)
 
 func toggle_map():
-	map_big.visible = not map_big.visible
-	if map_big.visible:
-		craft_panel.visible = false
+	var on := not map_big.visible
+	close_panels()
+	map_big.visible = on
 
 func _w2m(p: Vector2, size: float) -> Vector2:
 	return (p + Vector2(g.terrain.HALF, g.terrain.HALF)) / (g.terrain.HALF * 2.0) * size
@@ -417,15 +721,30 @@ func _draw_map(c: Control, big: bool):
 	c.draw_rect(Rect2(Vector2(-4, -4), Vector2(sz + 8, sz + 8)), Color(0, 0, 0, 0.6))
 	c.draw_texture_rect(map_tex, Rect2(Vector2.ZERO, Vector2(sz, sz)), false)
 	var font := ThemeDB.fallback_font
+	var scale: float = sz / (g.terrain.HALF * 2.0)
 	if big:
+		var names := []
 		for isl in g.terrain.islands:
-			var p := _w2m(isl["c"], sz)
-			var t: String = isl["name"]
-			var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-			c.draw_string_outline(font, p + Vector2(-w * 0.5, -isl["r"] * sz / 380.0 - 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color.BLACK)
-			c.draw_string(font, p + Vector2(-w * 0.5, -isl["r"] * sz / 380.0 - 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
-		c.draw_string(font, Vector2(10, sz - 10), "Kapatmak için dokun", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.7))
+			names.append([isl["name"], isl["c"] - Vector2(0, isl["r"] + 6.0), Color.WHITE, 15])
+		for rg in g.terrain.regions:
+			names.append([rg["name"], rg["c"], Color(1, 0.95, 0.75), 13])
+		for n in g.npcs:
+			c.draw_circle(_w2m(n["pos"], sz), 5.0, Color(1, 0.8, 0.2))
+			c.draw_arc(_w2m(n["pos"], sz), 5.0, 0, TAU, 12, Color.BLACK, 1.5)
+			names.append([n["data"]["name"].split(" ")[-1], n["pos"] + Vector2(0, 9), Color(1, 0.85, 0.3), 12])
+		for nm in names:
+			var p := _w2m(nm[1], sz)
+			var t: String = nm[0]
+			var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, nm[3]).x
+			c.draw_string_outline(font, p + Vector2(-w * 0.5, 0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, nm[3], 4, Color.BLACK)
+			c.draw_string(font, p + Vector2(-w * 0.5, 0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, nm[3], nm[2])
+		c.draw_string(font, Vector2(10, sz - 10), "Kapatmak için dokun · Sarı: tüccar · Yeşil: dostların", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.7))
+	else:
+		for n in g.npcs:
+			c.draw_circle(_w2m(n["pos"], sz), 2.5, Color(1, 0.8, 0.2))
 	for b in g.buildings:
+		if b.get("npc", false):
+			continue
 		c.draw_rect(Rect2(_w2m(b["pos"], sz) - Vector2(3, 3), Vector2(6, 6)), Color(1, 0.8, 0.2))
 	for a in g.animals:
 		if a.tamed:
@@ -452,7 +771,7 @@ func _build_menu():
 	var t := _label("ADA: Taştan Uzaya", 52, Color(1, 0.85, 0.45))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
-	var st := _label("Issız bir adaya çıplak düştün. Taş topla, alet yap, yaratıkları evcilleştir,\nçağdan çağa ilerle ve bir gün roketle uzaya kaç!", 18, Color(0.85, 0.9, 0.95))
+	var st := _label("Issız bir adaya çıplak düştün. Taş topla, alet yap, yaratıkları evcilleştir,\nçağdan çağa ilerle ve adayı ileri teknolojiyle fethet. Macera hiç bitmez!", 18, Color(0.85, 0.9, 0.95))
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(st)
 	var eras := ""
@@ -471,7 +790,11 @@ func _build_menu():
 	nw.custom_minimum_size = Vector2(0, 70)
 	nw.pressed.connect(func(): g.start_game(true))
 	vb.add_child(nw)
-	var keys := _label("Klavye: WASD yürü · Shift koş · E/Boşluk topla-vur · C üret · F ye · M harita · R in", 14, Color(0.6, 0.6, 0.6))
+	var qb := _button("Grafik Kalitesi: " + ["Düşük", "Orta", "Yüksek"][g.quality], 20, Color(0.3, 0.3, 0.35, 0.95))
+	qb.custom_minimum_size = Vector2(0, 50)
+	qb.pressed.connect(func(): g.set_quality((g.quality + 1) % 3))
+	vb.add_child(qb)
+	var keys := _label("Klavye: WASD yürü · Shift koş · E/Boşluk eylem · C üret · F ye · M harita · R in · Q silah · J uç · P dostlar", 14, Color(0.6, 0.6, 0.6))
 	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(keys)
 
@@ -479,36 +802,6 @@ func show_menu(has_save: bool):
 	menu_panel.visible = true
 	var c: Button = menu_panel.find_child("devam", true, false)
 	c.visible = has_save
-
-func _build_end():
-	end_panel = Panel.new()
-	end_panel.add_theme_stylebox_override("panel", _style(Color(0.0, 0.0, 0.05, 0.85), 0))
-	end_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	end_panel.visible = false
-	root.add_child(end_panel)
-	var vb := VBoxContainer.new()
-	vb.set_anchors_preset(Control.PRESET_CENTER)
-	vb.position = Vector2(-340, -200)
-	vb.custom_minimum_size = Vector2(680, 400)
-	vb.add_theme_constant_override("separation", 20)
-	end_panel.add_child(vb)
-	var t := _label("UZAYA ULAŞTIN!", 56, Color(0.8, 0.7, 1.0))
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(t)
-	end_label = _label("", 22)
-	end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	end_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vb.add_child(end_label)
-	var b := _button("Adaya Geri Dön", 26, Color(0.25, 0.35, 0.55, 0.95))
-	b.custom_minimum_size = Vector2(0, 70)
-	b.pressed.connect(func():
-		end_panel.visible = false
-		g.return_from_space())
-	vb.add_child(b)
-
-func show_end(text: String):
-	end_label.text = text
-	end_panel.visible = true
 
 func show_banner(text: String):
 	banner.text = text
@@ -535,11 +828,11 @@ func toast(text: String, color := Color.WHITE):
 
 # ---------------- joystick ----------------
 func _input(e):
-	if menu_panel.visible or end_panel.visible:
+	if menu_panel.visible:
 		return
 	var vs := root.get_viewport_rect().size
 	if e is InputEventScreenTouch:
-		if e.pressed and joy_index == -1 and e.position.x < vs.x * 0.42 and e.position.y > vs.y * 0.4 and not craft_panel.visible and not map_big.visible:
+		if e.pressed and joy_index == -1 and e.position.x < vs.x * 0.42 and e.position.y > vs.y * 0.4 and not any_panel_open():
 			joy_index = e.index
 			joy_center = e.position
 			joy_vec = Vector2.ZERO
@@ -582,7 +875,7 @@ func refresh(delta: float):
 	bars["water"].value = g.water
 	bars["xp"].max_value = g.xp_need()
 	bars["xp"].value = g.xp
-	era_label.text = D.ERAS[g.era]["name"]
+	era_label.text = D.ERAS[g.era]["name"] + ("   (+%d stat puanı!)" % g.stat_pts if g.stat_pts > 0 else "")
 	era_label.add_theme_color_override("font_color", D.ERAS[g.era]["color"])
 	level_label.text = "Seviye %d   ·   %s   ·   %s" % [g.level, D.TOOLS[g.tool], D.CLOTHES[g.cloth]]
 	clock_label.text = g.clock_text()
@@ -596,7 +889,18 @@ func refresh(delta: float):
 		act_btn.text = t["verb"]
 		target_label.text = t["label"]
 		target_label.add_theme_color_override("font_color", Color(1, 0.6, 0.5) if t.get("locked", false) else Color.WHITE)
-	ride_btn.visible = g.riding != null and not g.launching
+	ride_btn.visible = g.riding != null
+	fly_btn.visible = g.jetpak and g.riding == null
+	fly_btn.text = "İn" if g.flying else "Uç"
+	var w: Dictionary = D.WEAPONS[g.weapon]
+	var wt: String = w["name"]
+	if w.has("ammo"):
+		wt += "\n%s: %d" % [D.item_name(w["ammo"]), g.inv.get(w["ammo"], 0)]
+	weapon_btn.text = wt
+	weapon_btn.visible = g.weapons.size() > 1
+	region_label.text = g.terrain.region_name(g.player.position.x, g.player.position.z)
+	if pets_panel.visible and Engine.get_frames_drawn() % 30 == 0:
+		refresh_pets()
 	run_btn.set_pressed_no_signal(run_on)
 	if Engine.get_frames_drawn() % 6 == 0:
 		map_small.queue_redraw()

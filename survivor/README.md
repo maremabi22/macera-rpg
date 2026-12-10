@@ -1,66 +1,68 @@
 # Ada: Taştan Uzaya
 
-Tek kişilik, internetsiz bir hayatta kalma oyunu. Issız bir adaya çıplak düşüyorsun;
-taş toplayarak başlayıp çağdan çağa ilerliyor, sonunda roketle uzaya kaçıyorsun.
-Godot 4.3 ile yazıldı, Android'e de uygun (dokunmatik joystick ve düğmeler var).
+Tek kişilik, internetsiz, sonu olmayan bir hayatta kalma oyunu (Godot 4.3, Android yatay ekran).
+Issız bir adaya çıplak düşüyorsun. Taş topla, alet yap, dinozorları evcilleştir, Taş Çağı'ndan
+Uzay Çağı'nın ileri teknolojisine kadar ilerle.
 
-Bu klasör ayrı bir Godot projesidir; Macera RPG'den bağımsızdır. Godot'ta açmak için
-`survivor/project.godot` dosyasını seç.
+## Açmak
+Godot 4.3 ile `survivor/project.godot` dosyasını aç ve oynat (F5).
+Android'e aktarmak için: Proje > Dışa Aktar > Android.
 
 ## Kontroller
-- Telefonda: sol altta joystick, sağ altta büyük eylem düğmesi (Topla / Kes / Kaz / Vur / Besle / Bin / Su İç…),
-  Koş, Ye/İç, Üret/Çanta, binekten İn. Sağ üstteki haritaya dokununca büyük harita açılır; + / − yakınlaştırır.
-- Klavyede: WASD yürü · Shift koş · E veya Boşluk eylem · C üretim menüsü · F ye/iç · M harita · R binekten in · fare tekerleği yakınlaştır
+| Telefon | Klavye | İş |
+|---|---|---|
+| Sol alt joystick | WASD / ok tuşları | Yürü |
+| Büyük yeşil düğme | E / Boşluk | Topla, kes, kaz, vur, besle, bin, takas |
+| Koş | Shift | Koş (enerji harcar) |
+| Ye / İç | F | En uygun yiyecek/içeceği kullan |
+| Üret / Çanta | C | Üretim, çanta, statlar, alet rehberi |
+| Silah | Q | Silah değiştir |
+| Uç | J | Jet paketiyle havalan / in |
+| İn | R | Binekten in |
+| Dostlar | P | Evcil yaratıklar ve ansiklopedi |
+| Küçük harita | M | Büyük harita |
 
-## Hayatta kalma
-- **Can, Enerji, Açlık, Su, Deneyim** barları.
-- Açlık ya da su biterse can azalır. Çilek, hindistan cevizi, et (ateşte pişir!) ye.
-- Tatlı su yalnızca ana adanın doğusundaki **gölde**. Deniz suyu tuzlu. Kil Testi yapıp gölde doldurursan yanında su taşırsın.
-- Geceleri çıplakken üşürsün. Yaprak Giysi az, Deri Giysi tamamen korur. Ateşin ya da kulübenin yanı da ısıtır.
-- Kulübede gece uyuyup sabaha geçebilirsin. Bayılırsan kulübende (yoksa kumsalda) uyanırsın; eşyaların gitmez.
-- Toplamak, avlamak ve üretmek deneyim verir; seviye atlayınca can ve enerji artar.
+## Harita
+- **Ana Ada** (çok büyük, bütün kaynaklar burada): Başlangıç Kumsalı, Büyük Çayır, Berrak Göl ve nehir,
+  Sık Orman, Karlı Sıradağlar, Ateş Dağı (volkan), Kızıl Kanyon, Kavruk Çöl, Kristal Vadisi.
+- **6 küçük ada** (zengin yataklar ve güçlü yaratıklar): Bakır, Palmiye, Petrol, Kristal, Titanyum, Volkan adası.
+  Sal, tekne, uçan ya da yüzen binek veya jet paketiyle gidilir.
+
+## Alet sırası (hangi alet neyi kırar)
+| Alet | Kırabildiği |
+|---|---|
+| Çıplak El | Çakıl, dal, ot, çilek, uyku meyvesi, kil, çakmaktaşı |
+| Taş Balta | Ağaç, palmiye, çam, kaya, kum, bakır, kalay |
+| Tunç Kazma | Demir, kömür |
+| Demir Kazma | Altın |
+| Çelik Matkap | Petrol, kuvars |
+| Elektrikli Matkap | Titanyum |
+| Lazer Kesici | Uranyum |
 
 ## Çağlar
-Her çağın bir **hedef binası** var (üst ortada yazar). Onu kurunca sonraki çağ açılır.
+Taş → Tunç → Demir → Sanayi → Elektrik → Bilgi → **Uzay Çağı** (ileri teknoloji: reaktör, plazma silahları,
+enerji zırhı, jet paketi, lazer taretler, enerji kalkanı, ışınlanma kapıları, hasat robotları).
+Her çağın bir hedef binası var; kurunca sonraki çağ açılır. Uzay Çağı'nda oyun bitmez.
 
-| Çağ | Hedef | Önemli şeyler |
-|---|---|---|
-| Taş Çağı | Ergitme Ocağı | Taş Balta, Yaprak Giysi, Kamp Ateşi, Sal, Kulübe |
-| Tunç Çağı | Demirhane | Bakır + kalay (Bakır Adası) → Tunç, Tunç Kazma, Deri Giysi, Ahşap Çit |
-| Demir Çağı | Buhar Fabrikası | Demir + kömür (dağda), Cam, Demir Kazma |
-| Sanayi Çağı | Jeneratör | Çelik, Çelik Matkap, Motorlu Tekne, İş Tulumu, petrol (Petrol Adası) |
-| Elektrik Çağı | Laboratuvar | Bakır Tel, Plastik, Silikon (kuvars: Kristal Adası), Elektrikli Matkap, Sokak Lambası |
-| Bilgi Çağı | Fırlatma Rampası | Devre Kartı, Lazer Kesici, Uzay Giysisi, titanyum (Titanyum Adası) |
-| Uzay Çağı | Roket | Uranyum (Volkan Adası) → Roket Yakıtı, Roket → **Fırlat!** |
+## Evcilleştirme
+- **Uysal yaratıklar** (Dodo, Yaban Domuzu): Yumruk seçiliyken sevdiği yemle elden besle.
+- **Diğerleri**: Sopa, sapan, narkotik ok ya da bayıltıcı dart ile bayılt (mor bar). Sonra yanına gidip sevdiği yemle besle.
+  Uyanmak üzereyse uyku meyvesi ver.
+- **Yem tarifleri**: Otçul Yemi ve Etçil Yemi (Kamp Ateşi), Dev Yemi (Ergitme Ocağı), Özel Yem (her yaratık sever).
+- Evcil yaratıklar seni takip eder, savaşır, seviye atlar. Büyükleri binilir; Pteranodon ve Kuetzal uçar,
+  Megalodon yüzer, bazıları kaynak toplar (ör. Ankylosaurus taş/metal, Mamut odun).
+- 18 tür, %5 ihtimalle güçlü **Alfa** versiyonları (Alfa Dişi düşürür).
 
-Kaynaklar alet seviyesine bağlı: ağaç ve kaya için Taş Balta, demir/kömür için Tunç Kazma,
-petrol/kuvars için Çelik Matkap, titanyum için Elektrikli Matkap, uranyum için Lazer Kesici gerekir.
+## NPC tüccarlar
+Kerem (kumsal), Usta Halil (çayır), Şifacı Nene (göl), Bakıcı Elif (orman), Mucit Ayşe (Kristal Adası).
+Kaynakları sen toplarsın; onlarla sadece takas yaparsın. Bazı teklifler ileri çağlarda açılır.
 
-## Adalar
-- **Ana Ada**: kumsal, orman, göl (kil ve tatlı su), dağ (demir, kömür — yırtıcılar var)
-- **Bakır Adası** (kuzey): bakır, kalay
-- **Palmiye Adası** (kuzeydoğu): palmiye, çilek
-- **Petrol Adası** (doğu): petrol, kum
-- **Kristal Adası** (güneydoğu): kuvars
-- **Titanyum Adası** (batı): titanyum
-- **Volkan Adası** (güneybatı): uranyum, kömür — Dev Kral Kertenkele burada yaşar
+## Diğer
+- Açlık, susuzluk, gece soğuğu, deniz suyu tuzludur (göl ve nehir tatlı).
+- Seviye atladıkça stat puanı: Can, Enerji, Güç, Hız, Metabolizma.
+- Üssün 3+ binaya ulaşınca gece baskınları başlar; taretler ve kalkan korur.
+- Oyun her 30 saniyede otomatik kaydedilir. Menüde grafik kalitesi (Düşük/Orta/Yüksek) seçilebilir.
+- Denge ayarları (tarifler, yaratıklar, takaslar): `data.gd`.
 
-Derin denize Sal ya da Motorlu Tekne olmadan giremezsin. Teknen varsa denize yürümen yeterli.
-
-## Yaratıklar ve evcilleştirme
-Tavşan, Yengeç, Yaban Domuzu, Tombul Kuş, Uzun Boyunlu Otçul, Yırtıcı Kertenkele, Dev Kral Kertenkele.
-- Evcilleştirilebilen bir yaratığın canını %30'un altına indirince **bayılır**.
-- Bayılmışken yanına gidip sevdiği yemekle **besle** (otçullar çilek, etçiller pişmiş et sever).
-- Evcil yaratık seni takip eder ve sana saldıranlarla savaşır. Büyük olanlara **binebilirsin**.
-
-## Dosyalar
-- `main.gd`: dünya, kurallar, hayatta kalma, üretim, çağlar, kayıt, roket
-- `data.gd`: çağlar, eşyalar, kaynaklar, yaratıklar, tarifler (oyunu dengelemek için buraya bak)
-- `terrain.gd`: adaların şekli, arazi modeli, harita resmi
-- `player.gd`: karakter (giysi, alet, tekne görünüşü)
-- `animal.gd`: yaratıklar (davranış, bayılma, evcilleşme, binek)
-- `builds.gd`: bina ve kaynak modelleri
-- `hud.gd`: ekrandaki her şey (barlar, joystick, menüler, harita)
-- `test/shot.gd`: otomatik test; oyunu baştan sona oynatıp ekran görüntüsü alır
-
-Kayıt otomatik (30 saniyede bir ve önemli olaylarda), telefonun içinde saklanır. İnternet izni kapalı.
+## Test
+`godot --path . res://test/shot.tscn` oyunu baştan sona otomatik oynatır ve `test/` içine ekran görüntüleri kaydeder.

@@ -339,8 +339,10 @@ func _make_npcs():
 		var lb := Label3D.new()
 		lb.text = t["name"] + "\n[Takas]"
 		lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lb.font_size = 40
-		lb.pixel_size = 0.01
+		lb.font_size = 34
+		lb.pixel_size = 0.001
+		lb.fixed_size = true
+		lb.visibility_range_end = 90.0
 		lb.outline_size = 10
 		lb.modulate = Color(1, 0.9, 0.5)
 		lb.position.y = 2.6
@@ -1850,8 +1852,8 @@ func _update_env(delta := 0.0):
 		sun.light_energy = lerpf(0.25, 1.0, dayk)
 	else:
 		sun.rotation = Vector3(-(a - PI) if a - PI > 0.3 and a - PI < PI - 0.3 else -1.0, -0.4, 0)
-		sun.light_color = Color(0.55, 0.65, 1.0)
-		sun.light_energy = 0.3
+		sun.light_color = Color(0.6, 0.7, 1.0)
+		sun.light_energy = 0.45
 	var top := Color(0.03, 0.04, 0.12).lerp(Color(0.22, 0.45, 0.85), dayk)
 	var hor := Color(0.08, 0.1, 0.2).lerp(Color(0.68, 0.8, 0.95), dayk)
 	if absf(e) < 0.28:
@@ -1860,8 +1862,10 @@ func _update_env(delta := 0.0):
 	sky_mat.set_shader_parameter("hor_col", hor)
 	sky_mat.set_shader_parameter("ground_col", top.darkened(0.4))
 	sky_mat.set_shader_parameter("night", night)
-	env.ambient_light_color = Color(0.2, 0.26, 0.5).lerp(Color(0.44, 0.51, 0.65), dayk)
-	env.ambient_light_energy = lerpf(0.45, 0.6, dayk)
+	env.ambient_light_color = Color(0.32, 0.4, 0.7).lerp(Color(0.44, 0.51, 0.65), dayk)
+	env.ambient_light_energy = lerpf(0.75, 0.6, dayk)
+	if cam:
+		env.fog_density = 0.0022 / maxf(1.0, cam.position.y / 25.0)
 	env.fog_light_color = hor
 	if world and cam:
 		world.update(delta, cam.position, dayk, night, top, hor)

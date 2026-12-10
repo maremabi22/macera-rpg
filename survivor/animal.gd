@@ -113,9 +113,11 @@ func _build():
 	label = Label3D.new()
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
-	label.font_size = 40
-	label.pixel_size = 0.01
-	label.outline_size = 10
+	label.font_size = 32
+	label.pixel_size = 0.0009
+	label.fixed_size = true
+	label.outline_size = 8
+	label.visibility_range_end = 40.0
 	label.position.y = top + 0.85
 	add_child(label)
 
