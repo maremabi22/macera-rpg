@@ -22,6 +22,10 @@ var cloth := -1
 var tool_tier := -1
 var boat_kind := -1
 var riding := false
+var weapon := "el"
+var weapon_node: Node3D
+var jet_node: Node3D
+var flying := false
 var ride_h := 0.0
 
 func _ready():
@@ -134,15 +138,28 @@ func set_cloth(level: int):
 			arms = Color(0.2, 0.35, 0.65)
 			feet = Color(0.15, 0.12, 0.1)
 			_box(extras, Vector3(0.3, 0.2, 0.03), Vector3(0, 1.25, 0.14), Color(0.9, 0.7, 0.1))
-		4:  # uzay giysisi
-			top = Color(0.95, 0.95, 0.97)
+		4:  # kompozit zırh
+			top = Color(0.28, 0.3, 0.34)
+			legs = Color(0.22, 0.24, 0.28)
+			arms = top
+			feet = Color(0.15, 0.15, 0.17)
+			_box(extras, Vector3(0.5, 0.4, 0.32), Vector3(0, 1.28, 0), Color(0.6, 0.63, 0.7))
+			_box(extras, Vector3(0.2, 0.14, 0.24), Vector3(0.34, 1.42, 0), Color(0.6, 0.63, 0.7))
+			_box(extras, Vector3(0.2, 0.14, 0.24), Vector3(-0.34, 1.42, 0), Color(0.6, 0.63, 0.7))
+			_box(extras, Vector3(0.46, 0.12, 0.46), Vector3(0, 1.92, -0.02), Color(0.5, 0.52, 0.58))
+			_box(extras, Vector3(0.36, 0.06, 0.04), Vector3(0, 1.74, 0.22), Color(0.3, 0.9, 1.0), 2.0)
+		5:  # enerji zırhı
+			top = Color(0.93, 0.94, 0.97)
 			legs = top
 			arms = top
-			feet = Color(0.5, 0.5, 0.55)
-			var helm := _sphere(extras, 0.3, Vector3(0, 1.72, 0), Color(0.6, 0.85, 1.0, 0.35))
+			feet = Color(0.35, 0.37, 0.45)
+			var helm := _sphere(extras, 0.29, Vector3(0, 1.72, 0), Color(0.9, 0.92, 0.96))
 			helm.name = "kask"
-			_box(extras, Vector3(0.4, 0.5, 0.2), Vector3(0, 1.2, -0.22), Color(0.85, 0.85, 0.9))
-			_box(extras, Vector3(0.2, 0.08, 0.03), Vector3(0.08, 1.33, 0.14), Color(1.0, 0.3, 0.2), 1.5)
+			_box(extras, Vector3(0.38, 0.12, 0.08), Vector3(0, 1.74, 0.25), Color(0.4, 0.8, 1.0), 4.0)
+			for y in [1.0, 1.25]:
+				_box(extras, Vector3(0.48, 0.03, 0.28), Vector3(0, y, 0), Color(0.4, 0.8, 1.0), 4.0)
+			_box(extras, Vector3(0.1, 0.5, 0.03), Vector3(0, 1.2, 0.14), Color(0.4, 0.8, 1.0), 4.0)
+			_sphere(extras, 0.09, Vector3(0, 1.3, 0.15), Color(0.6, 0.9, 1.0), 6.0)
 	_paint("torso", top)
 	_paint("leg_l", legs)
 	_paint("leg_r", legs)
@@ -159,6 +176,7 @@ func set_tool(tier: int):
 		tool_node.queue_free()
 	tool_node = Node3D.new()
 	tool_node.rotation_degrees.x = 90
+	tool_node.visible = weapon == "el"
 	hand.add_child(tool_node)
 	var wood := Color(0.5, 0.33, 0.18)
 	match tier:
@@ -179,6 +197,62 @@ func set_tool(tier: int):
 			_box(tool_node, Vector3(0.12, 0.2, 0.12), Vector3(0, 0.05, 0), Color(0.2, 0.2, 0.25))
 			_cyl(tool_node, 0.06, 0.4, Vector3(0, 0.2, 0.15), Color(0.85, 0.88, 0.95)).rotation_degrees.x = 90
 			_sphere(tool_node, 0.05, Vector3(0, 0.2, 0.37), Color(0.2, 0.8, 1.0), 4.0)
+
+func set_weapon(id: String):
+	weapon = id
+	if weapon_node:
+		weapon_node.queue_free()
+		weapon_node = null
+	tool_node.visible = id == "el"
+	if id == "el":
+		return
+	weapon_node = Node3D.new()
+	weapon_node.rotation_degrees.x = 90
+	hand.add_child(weapon_node)
+	var wood := Color(0.5, 0.33, 0.18)
+	match id:
+		"sopa":
+			_cyl(weapon_node, 0.04, 0.8, Vector3(0, 0.25, 0), wood, 0.09)
+		"sapan":
+			_cyl(weapon_node, 0.025, 0.3, Vector3(0, 0.1, 0), wood)
+			_cyl(weapon_node, 0.02, 0.25, Vector3(0.07, 0.3, 0), wood).rotation.z = -0.4
+			_cyl(weapon_node, 0.02, 0.25, Vector3(-0.07, 0.3, 0), wood).rotation.z = 0.4
+		"yay", "yay_narko":
+			var arc := TorusMesh.new()
+			arc.inner_radius = 0.5
+			arc.outer_radius = 0.55
+			var b := _mi(weapon_node, arc, Vector3(0, 0.1, -0.35), wood)
+			b.rotation.z = PI * 0.5
+			b.scale = Vector3(1, 1, 0.5)
+		"tufek", "dart_tufek":
+			var c := Color(0.25, 0.25, 0.28) if id == "tufek" else Color(0.35, 0.25, 0.5)
+			_box(weapon_node, Vector3(0.08, 0.14, 0.4), Vector3(0, 0.1, -0.15), wood)
+			_cyl(weapon_node, 0.035, 0.9, Vector3(0, 0.15, 0.4), c).rotation.x = PI * 0.5
+		"lazer_tufek", "plazma_tufek":
+			var big := id == "plazma_tufek"
+			_box(weapon_node, Vector3(0.12, 0.18, 0.8 if big else 0.6), Vector3(0, 0.15, 0.2), Color(0.9, 0.9, 0.95))
+			_cyl(weapon_node, 0.05 if big else 0.035, 0.4, Vector3(0, 0.15, 0.75), Color(0.3, 0.3, 0.35)).rotation.x = PI * 0.5
+			_box(weapon_node, Vector3(0.13, 0.04, 0.5), Vector3(0, 0.25, 0.2), Color(0.8, 0.4, 1.0) if big else Color(0.3, 0.9, 1.0), 4.0)
+
+func set_jetpack(on: bool):
+	if on and jet_node == null:
+		jet_node = Node3D.new()
+		root.add_child(jet_node)
+		_box(jet_node, Vector3(0.4, 0.5, 0.22), Vector3(0, 1.2, -0.25), Color(0.5, 0.52, 0.6))
+		for x in [-0.13, 0.13]:
+			_cyl(jet_node, 0.08, 0.3, Vector3(x, 0.85, -0.3), Color(0.3, 0.3, 0.35))
+			var fl := _cyl(jet_node, 0.07, 0.5, Vector3(x, 0.5, -0.3), Color(0.5, 0.8, 1.0), 0.0, 5.0)
+			fl.rotation.x = PI
+			fl.name = "alev"
+	if jet_node:
+		jet_node.visible = on
+
+func show_flames(on: bool):
+	if jet_node == null:
+		return
+	for c in jet_node.get_children():
+		if c.name.begins_with("alev"):
+			c.visible = on
 
 func set_boat(kind: int):
 	# kind: 0 yok, 1 sal, 2 motorlu tekne
@@ -213,7 +287,10 @@ func _process(delta):
 	else:
 		walk_t = lerpf(walk_t, round(walk_t / PI) * PI, delta * 8.0)
 	var s := sin(walk_t) * (0.75 if running else 0.55)
-	if riding:
+	if flying and not riding:
+		leg_l.rotation.x = 0.2
+		leg_r.rotation.x = 0.1
+	elif riding:
 		leg_l.rotation.x = -1.2
 		leg_r.rotation.x = -1.2
 		leg_l.rotation.z = -0.5
