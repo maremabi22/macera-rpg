@@ -79,14 +79,14 @@ const ITEMS = {
 # Toplanabilir kaynaklar. tier: kırmak için gereken alet seviyesi.
 const RES = {
 	"cakil": {"name": "Çakıl Taşları", "tier": 0, "hp": 1, "drops": {"tas": [1, 2]}, "respawn": 45},
-	"dal": {"name": "Kuru Dallar", "tier": 0, "hp": 1, "drops": {"dal": [1, 3]}, "respawn": 45},
-	"ot": {"name": "Uzun Otlar", "tier": 0, "hp": 1, "drops": {"lif": [2, 3]}, "respawn": 40},
-	"cali": {"name": "Çilek Çalısı", "tier": 0, "hp": 1, "drops": {"cilek": [2, 3]}, "respawn": 60},
+	"dal": {"name": "Kuru Dallar", "tier": 0, "hp": 1, "drops": {"dal": [1, 3], "lif": [0, 1]}, "respawn": 45},
+	"ot": {"name": "Uzun Otlar", "tier": 0, "hp": 1, "drops": {"lif": [3, 5]}, "respawn": 30},
+	"cali": {"name": "Çilek Çalısı", "tier": 0, "hp": 1, "drops": {"cilek": [2, 3], "lif": [1, 2]}, "respawn": 60},
 	"uyku_cali": {"name": "Uyku Meyvesi Çalısı", "tier": 0, "hp": 1, "drops": {"uyku": [2, 4], "cilek": [0, 1]}, "respawn": 60},
 	"kil": {"name": "Kil Yatağı", "tier": 0, "hp": 2, "drops": {"kil": [2, 3]}, "respawn": 50},
 	"cakmak": {"name": "Çakmaktaşı", "tier": 0, "hp": 2, "drops": {"cakmak": [1, 1], "tas": [0, 1]}, "respawn": 60},
 	"agac": {"name": "Ağaç", "tier": 1, "hp": 4, "drops": {"odun": [2, 4], "dal": [0, 1]}, "respawn": 100},
-	"palmiye": {"name": "Palmiye", "tier": 1, "hp": 3, "drops": {"odun": [1, 3], "hindistan": [1, 2]}, "respawn": 100},
+	"palmiye": {"name": "Palmiye", "tier": 1, "hp": 3, "drops": {"odun": [1, 3], "hindistan": [1, 2], "lif": [1, 2]}, "respawn": 100},
 	"kaya": {"name": "Kaya", "tier": 1, "hp": 5, "drops": {"tas": [3, 5], "cakmak": [0, 1]}, "respawn": 100},
 	"kum": {"name": "Kum Tepeciği", "tier": 1, "hp": 2, "drops": {"kum": [2, 3]}, "respawn": 60},
 	"bakir": {"name": "Bakır Damarı", "tier": 1, "hp": 5, "drops": {"bakir": [1, 2]}, "respawn": 80},

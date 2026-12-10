@@ -334,8 +334,19 @@ func _process(delta):
 	var ppos: Vector2 = g.player_flat()
 	var dp := flat_pos().distance_to(ppos)
 	# uzaktakiler daha seyrek düşünür
-	if dp > 90.0 and state == "gez" and Engine.get_process_frames() % 4 != 0:
-		return
+	if not tamed and not raid and state in ["gez", "kac"]:
+		if dp > 140.0:
+			model.visible = false
+			if Engine.get_process_frames() % 30 != get_instance_id() % 30:
+				return
+			delta *= 30.0
+		elif dp > 60.0:
+			model.visible = true
+			if Engine.get_process_frames() % 6 != get_instance_id() % 6:
+				return
+			delta *= 6.0
+		else:
+			model.visible = true
 	var moved := false
 	var speed: float = info["speed"]
 	# bayılma barı azalır

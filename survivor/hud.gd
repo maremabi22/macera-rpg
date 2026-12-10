@@ -37,6 +37,7 @@ var trade_list: VBoxContainer
 var trade_title: Label
 var trade_npc = null
 var region_label: Label
+var fps_label: Label
 var banner: Label
 var dead_label: Label
 
@@ -276,6 +277,9 @@ func setup(game):
 	region_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	region_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(region_label)
+	fps_label = _label("", 13, Color(0.8, 0.8, 0.8))
+	fps_label.position = Vector2(14, 196)
+	root.add_child(fps_label)
 
 	_build_craft()
 	_build_big_map()
@@ -878,9 +882,14 @@ func refresh(delta: float):
 	era_label.text = D.ERAS[g.era]["name"] + ("   (+%d stat puanı!)" % g.stat_pts if g.stat_pts > 0 else "")
 	era_label.add_theme_color_override("font_color", D.ERAS[g.era]["color"])
 	level_label.text = "Seviye %d   ·   %s   ·   %s" % [g.level, D.TOOLS[g.tool], D.CLOTHES[g.cloth]]
-	clock_label.text = g.clock_text()
-	goal_label.text = g.goal_text()
-	tip_label.text = g.tip_text()
+	if Engine.get_frames_drawn() % 10 == 0:
+		clock_label.text = g.clock_text()
+		var gt: String = g.goal_text()
+		if goal_label.text != gt:
+			goal_label.text = gt
+		var tt: String = g.tip_text()
+		if tip_label.text != tt:
+			tip_label.text = tt
 	var t: Dictionary = g.target
 	if t.is_empty():
 		act_btn.text = "Vur"
@@ -898,11 +907,13 @@ func refresh(delta: float):
 		wt += "\n%s: %d" % [D.item_name(w["ammo"]), g.inv.get(w["ammo"], 0)]
 	weapon_btn.text = wt
 	weapon_btn.visible = g.weapons.size() > 1
+	if Engine.get_frames_drawn() % 15 == 0:
+		fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	region_label.text = g.terrain.region_name(g.player.position.x, g.player.position.z)
 	if pets_panel.visible and Engine.get_frames_drawn() % 30 == 0:
 		refresh_pets()
 	run_btn.set_pressed_no_signal(run_on)
-	if Engine.get_frames_drawn() % 6 == 0:
+	if Engine.get_frames_drawn() % 20 == 0:
 		map_small.queue_redraw()
 		if map_big.visible:
 			map_big.queue_redraw()

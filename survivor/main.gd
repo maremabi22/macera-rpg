@@ -80,6 +80,7 @@ var msg_cd := 0.0
 var warn_t := 0.0
 var was_night := false
 var harvest_t := 0.0
+var res_t := 0.0
 var region := ""
 var pet_names := ["Pamuk", "Karabaş", "Boncuk", "Tarçın", "Fındık", "Zeytin", "Duman", "Paşa", "Şimşek", "Kartopu",
 	"Bulut", "Gölge", "Kömür", "Fıstık", "Çakıl", "Rüzgâr", "Yıldız", "Lokum", "Kaya", "Dalga"]
@@ -178,6 +179,12 @@ func _make_env():
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 1.15
+	if quality == 0:
+		env.glow_enabled = false
+		env.adjustment_enabled = false
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	if OS.has_feature("mobile"):
+		Engine.max_fps = 30 if quality == 0 else 45
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
@@ -242,7 +249,7 @@ func _add_res(rng: RandomNumberGenerator, kind: String, count: int, center: Vect
 		n.position = Vector3(p.x, terrain.height(p.x, p.y), p.y)
 		add_child(n)
 		var big := kind in ["agac", "cam_agaci", "palmiye", "kuru_agac", "kaya"]
-		_set_vis(n, 170.0 if big else 75.0)
+		_set_vis(n, ([70.0, 110.0, 170.0] if big else [35.0, 55.0, 75.0])[quality])
 		var idx := resources.size()
 		resources.append({"kind": kind, "node": n, "pos": p, "hp": D.RES[kind]["hp"], "alive": true, "timer": 0.0})
 		var key := _cell(p)
@@ -268,11 +275,11 @@ func _place_resources():
 	_add_res(rng, "cakil", 40, C, R * 0.6, R * 1.15, 0.2, 1.6)
 	_add_res(rng, "dal", 12, start_pos, 0, 25, 0.3, 4)
 	_add_res(rng, "cakil", 10, start_pos, 0, 25, 0.3, 4)
-	_add_res(rng, "ot", 10, start_pos, 0, 30, 0.8, 4)
+	_add_res(rng, "ot", 25, start_pos, 0, 35, 0.4, 5)
 	# çayır
 	_add_res(rng, "cakil", 120, C, 0, R, 1.2, 14, easy)
 	_add_res(rng, "dal", 130, C, 0, R, 1.2, 14, easy)
-	_add_res(rng, "ot", 160, C, 0, R, 1.2, 12, easy)
+	_add_res(rng, "ot", 280, C, 0, R, 1.0, 14, easy)
 	_add_res(rng, "cali", 90, C, 0, R, 1.5, 12, easy)
 	_add_res(rng, "uyku_cali", 45, C, 0, R, 1.5, 12, easy)
 	_add_res(rng, "agac", 110, C, 0, R, 1.6, 14, ["cayir"])
@@ -733,7 +740,10 @@ func _process(delta):
 	_turrets(delta)
 	_harvesters(delta)
 	_night_raids()
-	_respawn_resources(delta)
+	res_t += delta
+	if res_t > 1.0:
+		_respawn_resources(res_t)
+		res_t = 0.0
 	spawn_timer -= delta
 	if spawn_timer <= 0.0:
 		spawn_timer = 12.0
@@ -1866,8 +1876,8 @@ func _update_env(delta := 0.0):
 		sun.light_energy = lerpf(0.25, 1.0, dayk)
 	else:
 		sun.rotation = Vector3(-(a - PI) if a - PI > 0.3 and a - PI < PI - 0.3 else -1.0, -0.4, 0)
-		sun.light_color = Color(0.6, 0.7, 1.0)
-		sun.light_energy = 0.45
+		sun.light_color = Color(0.65, 0.75, 1.0)
+		sun.light_energy = 0.6
 	var top := Color(0.03, 0.04, 0.12).lerp(Color(0.22, 0.45, 0.85), dayk)
 	var hor := Color(0.08, 0.1, 0.2).lerp(Color(0.68, 0.8, 0.95), dayk)
 	if absf(e) < 0.28:
@@ -1876,8 +1886,8 @@ func _update_env(delta := 0.0):
 	sky_mat.set_shader_parameter("hor_col", hor)
 	sky_mat.set_shader_parameter("ground_col", top.darkened(0.4))
 	sky_mat.set_shader_parameter("night", night)
-	env.ambient_light_color = Color(0.32, 0.4, 0.7).lerp(Color(0.44, 0.51, 0.65), dayk)
-	env.ambient_light_energy = lerpf(0.75, 0.6, dayk)
+	env.ambient_light_color = Color(0.42, 0.5, 0.8).lerp(Color(0.44, 0.51, 0.65), dayk)
+	env.ambient_light_energy = lerpf(1.05, 0.6, dayk)
 	if cam:
 		env.fog_density = 0.0022 / maxf(1.0, cam.position.y / 25.0)
 	env.fog_light_color = hor
@@ -1904,9 +1914,9 @@ func goal_text() -> String:
 
 func tip_text() -> String:
 	if tool < 1:
-		return "İpucu: Çakıl (taş), kuru dal ve uzun ot topla → Üret menüsünden Taş Balta yap."
+		return "İpucu: Çakıl (taş), kuru dal ve sarı uzun otları (lif) topla → Üret menüsünden Taş Balta yap. Çilek çalısı ve palmiye de lif verir."
 	if cloth < 1:
-		return "İpucu: 8 lif topla ve Yaprak Giysi yap. Çıplakken geceleri üşürsün!"
+		return "İpucu: 8 lif topla (sarı uzun otlar, çilek çalısı) ve Yaprak Giysi yap. Çıplakken geceleri üşürsün!"
 	if not has_building("ates"):
 		return "İpucu: Kamp Ateşi kur. Çakmaktaşı kayalık yerlerde. Ateş ısıtır ve eti pişirir."
 	if not weapons.has("sopa") and era == 0:
