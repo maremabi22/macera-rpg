@@ -81,6 +81,8 @@ var warn_t := 0.0
 var was_night := false
 var harvest_t := 0.0
 var res_t := 0.0
+var fps_low_t := 0
+var lighten_level := 0
 var region := ""
 var pet_names := ["Pamuk", "Karabaş", "Boncuk", "Tarçın", "Fındık", "Zeytin", "Duman", "Paşa", "Şimşek", "Kartopu",
 	"Bulut", "Gölge", "Kömür", "Fıstık", "Çakıl", "Rüzgâr", "Yıldız", "Lokum", "Kaya", "Dalga"]
@@ -740,6 +742,8 @@ func _process(delta):
 	_turrets(delta)
 	_harvesters(delta)
 	_night_raids()
+	if Engine.get_process_frames() % 60 == 0:
+		_auto_lighten()
 	res_t += delta
 	if res_t > 1.0:
 		_respawn_resources(res_t)
@@ -1820,6 +1824,35 @@ func _start_raid():
 		toast("GECE BASKINI! Bir yaratık sürüsü üssüne geliyor!", Color(1, 0.4, 0.3))
 		hud.show_banner("BASKIN!")
 		return
+
+# ---------------------------------------------------------------- otomatik hafifletme
+func _auto_lighten():
+	if lighten_level >= 3 or play_time < 8.0:
+		return
+	if Engine.get_frames_per_second() < 20:
+		fps_low_t += 1
+	else:
+		fps_low_t = 0
+	if fps_low_t < 3:
+		return
+	fps_low_t = 0
+	lighten_level += 1
+	match lighten_level:
+		1:
+			world.lighten(1)
+		2:
+			world.lighten(2)
+		3:
+			for r in resources:
+				_scale_vis(r["node"], 0.6)
+			sun.shadow_enabled = false
+	toast("Telefon zorlanıyor: görüntü otomatik hafifletildi (%d/3)" % lighten_level, Color(0.8, 0.8, 0.8))
+
+func _scale_vis(n: Node, k: float):
+	if n is GeometryInstance3D and (n as GeometryInstance3D).visibility_range_end > 0.0:
+		(n as GeometryInstance3D).visibility_range_end *= k
+	for c in n.get_children():
+		_scale_vis(c, k)
 
 # ---------------------------------------------------------------- yeniden doğma ve keşif
 func _respawn_resources(delta):

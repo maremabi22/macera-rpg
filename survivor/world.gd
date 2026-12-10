@@ -19,6 +19,7 @@ var fireflies: CPUParticles3D
 var noise_tex: NoiseTexture2D
 var wave_tex: NoiseTexture2D
 var rng := RandomNumberGenerator.new()
+var mms: Array = []       # tüm çimen/çiçek/süs çoklu çizimleri (otomatik hafifletme için)
 
 func setup(game, q: int):
 	g = game
@@ -249,7 +250,18 @@ func _multimesh(mesh: Mesh, xforms: Array, colors: Array, mat: Material, vis_end
 	mmi.visibility_range_end_margin = 10.0
 	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	add_child(mmi)
+	mms.append(mmi)
 	return mmi
+
+# Telefon zorlanırsa: 1 = süsler daha yakında kaybolur, 2 = çimen ve süsler tamamen kapanır
+func lighten(level: int):
+	for m in mms:
+		if not is_instance_valid(m):
+			continue
+		if level >= 2:
+			m.visible = false
+		else:
+			m.visibility_range_end *= 0.55
 
 func _slope(x: float, z: float) -> float:
 	var h1: float = terrain.height(x + 1.0, z)
