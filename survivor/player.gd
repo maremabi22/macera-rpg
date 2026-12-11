@@ -160,7 +160,6 @@ static func _body_mesh(kind: String) -> ArrayMesh:
 				[Vector2(0.17, 0.11), Vector2(0.175, 0.115), Vector2(0.15, 0.1), Vector2(0.175, 0.115), Vector2(0.2, 0.12), Vector2(0.14, 0.09)], W, W, 16, 3)
 			for sx in [-1.0, 1.0]:  # omuz kasları
 				s.ellipsoid(Vector3(0.185 * sx, 1.42, 0.0), Vector3(0.068, 0.062, 0.072), W, W)
-				s.ellipsoid(Vector3(0.08 * sx, 1.31, 0.07), Vector3(0.085, 0.055, 0.045), W, W)  # göğüs kası
 		"neck":
 			s.tube([Vector3(0, 1.44, -0.01), Vector3(0, 1.56, 0.0)], [0.055, 0.05], W, W, 10, 1)
 		"head":
