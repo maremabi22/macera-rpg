@@ -1,0 +1,5 @@
+.godot/
+*.apk
+*.idsig
+test/*.png
+test/*.import
