@@ -1,7 +1,7 @@
 extends Node3D
 # Oyuncu karakteri: basit parçalardan yapılmış insan. Giysisi, aleti ve teknesi değişir.
 
-const SKIN := Color(0.94, 0.76, 0.6)
+const SKIN := Color(0.86, 0.63, 0.47)
 
 var root: Node3D
 var leg_l: Node3D
@@ -31,27 +31,34 @@ var ride_h := 0.0
 func _ready():
 	root = Node3D.new()
 	add_child(root)
+	# Gerçekçi oranlı insan: yumuşak gövde, boyun, eklemli kol ve bacak, el, ayak ve yüz.
 	var hips := Node3D.new()
-	hips.position.y = 0.85
+	hips.position.y = 0.92
 	root.add_child(hips)
-	leg_l = _pivot(hips, Vector3(-0.13, 0, 0))
-	leg_r = _pivot(hips, Vector3(0.13, 0, 0))
-	parts["leg_l"] = _cyl(leg_l, 0.085, 0.8, Vector3(0, -0.4, 0), SKIN)
-	parts["leg_r"] = _cyl(leg_r, 0.085, 0.8, Vector3(0, -0.4, 0), SKIN)
-	parts["foot_l"] = _box(leg_l, Vector3(0.15, 0.08, 0.26), Vector3(0, -0.8, 0.05), SKIN.darkened(0.1))
-	parts["foot_r"] = _box(leg_r, Vector3(0.15, 0.08, 0.26), Vector3(0, -0.8, 0.05), SKIN.darkened(0.1))
-	parts["torso"] = _box(root, Vector3(0.46, 0.62, 0.26), Vector3(0, 1.17, 0), SKIN)
-	parts["head"] = _sphere(root, 0.22, Vector3(0, 1.7, 0), SKIN)
-	parts["hair"] = _box(root, Vector3(0.42, 0.14, 0.42), Vector3(0, 1.86, -0.03), Color(0.25, 0.15, 0.08))
-	parts["hair2"] = _box(root, Vector3(0.42, 0.3, 0.1), Vector3(0, 1.74, -0.2), Color(0.25, 0.15, 0.08))
-	_box(root, Vector3(0.06, 0.06, 0.04), Vector3(-0.08, 1.74, 0.2), Color(0.1, 0.1, 0.1))
-	_box(root, Vector3(0.06, 0.06, 0.04), Vector3(0.08, 1.74, 0.2), Color(0.1, 0.1, 0.1))
-	arm_l = _pivot(root, Vector3(-0.3, 1.43, 0))
-	arm_r = _pivot(root, Vector3(0.3, 1.43, 0))
-	parts["arm_l"] = _cyl(arm_l, 0.07, 0.62, Vector3(0, -0.31, 0), SKIN)
-	parts["arm_r"] = _cyl(arm_r, 0.07, 0.62, Vector3(0, -0.31, 0), SKIN)
+	leg_l = _pivot(hips, Vector3(-0.1, 0, 0))
+	leg_r = _pivot(hips, Vector3(0.1, 0, 0))
+	for side in [-1.0, 1.0]:
+		var lp: Node3D = leg_l if side < 0.0 else leg_r
+		var nm := "l" if side < 0.0 else "r"
+		parts["leg_" + nm] = _part(lp, "leg", SKIN)
+		parts["foot_" + nm] = _part(lp, "foot", SKIN.darkened(0.06))
+	parts["torso"] = _part(root, "torso", SKIN)
+	_part(root, "neck", SKIN)
+	parts["head"] = _part(root, "head", SKIN)
+	var face := MeshInstance3D.new()
+	face.mesh = _body_mesh("face")
+	face.material_override = Shape.vc_mat()
+	root.add_child(face)
+	parts["hair"] = _part(root, "hair", Color(0.22, 0.13, 0.07))
+	parts["hair2"] = _part(root, "beard", Color(0.22, 0.13, 0.07))
+	arm_l = _pivot(root, Vector3(-0.21, 1.44, 0))
+	arm_r = _pivot(root, Vector3(0.21, 1.44, 0))
+	parts["arm_l"] = _part(arm_l, "arm_l", SKIN)
+	parts["arm_r"] = _part(arm_r, "arm_r", SKIN)
+	_part(arm_l, "hand_l", SKIN)
+	_part(arm_r, "hand_r", SKIN)
 	hand = Node3D.new()
-	hand.position = Vector3(0, -0.62, 0.05)
+	hand.position = Vector3(0.02, -0.66, 0.05)
 	arm_r.add_child(hand)
 	extras = Node3D.new()
 	root.add_child(extras)
@@ -130,6 +137,67 @@ static func _sphere(parent: Node3D, r: float, pos: Vector3, c: Color, glow := 0.
 		_mesh_cache[key] = m
 	return _mi(parent, _mesh_cache[key], pos, c, glow)
 
+# ---- insan vücudu parçaları (bir kez üretilir, herkes paylaşır)
+static var _body := {}
+
+func _part(parent: Node3D, kind: String, c: Color) -> MeshInstance3D:
+	return _mi(parent, _body_mesh(kind), Vector3.ZERO, c)
+
+static func _body_mesh(kind: String) -> ArrayMesh:
+	if _body.has(kind):
+		return _body[kind]
+	var s := Shape.new()
+	var W := Color.WHITE
+	match kind:
+		"leg":  # uyluk, diz, baldır, bilek (kalçadan aşağı)
+			s.tube([Vector3(0, 0.06, 0), Vector3(0, -0.2, 0.01), Vector3(0, -0.44, 0.02), Vector3(0, -0.52, 0.0), Vector3(0, -0.66, -0.02), Vector3(0, -0.84, 0.0)],
+				[Vector2(0.1, 0.105), Vector2(0.085, 0.09), Vector2(0.06, 0.065), Vector2(0.062, 0.062), Vector2(0.06, 0.068), Vector2(0.04, 0.042)], W, W, 12, 3)
+		"foot":
+			s.tube([Vector3(0, -0.86, -0.05), Vector3(0, -0.87, 0.04), Vector3(0, -0.89, 0.15)],
+				[Vector2(0.05, 0.04), Vector2(0.055, 0.035), Vector2(0.045, 0.022)], W, W, 10, 2)
+		"torso":  # kalçadan omuza, göğüs ve bel kıvrımı
+			s.tube([Vector3(0, 0.86, -0.01), Vector3(0, 0.98, 0.0), Vector3(0, 1.1, 0.01), Vector3(0, 1.24, 0.02), Vector3(0, 1.38, 0.0), Vector3(0, 1.47, -0.01)],
+				[Vector2(0.17, 0.11), Vector2(0.175, 0.115), Vector2(0.15, 0.1), Vector2(0.175, 0.115), Vector2(0.2, 0.12), Vector2(0.14, 0.09)], W, W, 16, 3)
+			for sx in [-1.0, 1.0]:  # omuz kasları
+				s.ellipsoid(Vector3(0.185 * sx, 1.42, 0.0), Vector3(0.068, 0.062, 0.072), W, W)
+				s.ellipsoid(Vector3(0.08 * sx, 1.31, 0.07), Vector3(0.085, 0.055, 0.045), W, W)  # göğüs kası
+		"neck":
+			s.tube([Vector3(0, 1.44, -0.01), Vector3(0, 1.56, 0.0)], [0.055, 0.05], W, W, 10, 1)
+		"head":
+			s.ellipsoid(Vector3(0, 1.69, 0.0), Vector3(0.105, 0.125, 0.115), W, W, Basis.IDENTITY, 14, 9)
+			s.ellipsoid(Vector3(0, 1.62, 0.04), Vector3(0.085, 0.07, 0.085), W, W)  # çene
+			s.ellipsoid(Vector3(0, 1.67, 0.115), Vector3(0.017, 0.035, 0.03), W, W)  # burun
+			for sx in [-1.0, 1.0]:
+				s.ellipsoid(Vector3(0.107 * sx, 1.68, -0.005), Vector3(0.015, 0.03, 0.022), W, W)  # kulak
+		"face":
+			for sx in [-1.0, 1.0]:
+				s.ellipsoid(Vector3(0.038 * sx, 1.705, 0.098), Vector3(0.019, 0.012, 0.01), Color(0.97, 0.96, 0.93), Color(0.9, 0.88, 0.85))
+				s.ellipsoid(Vector3(0.038 * sx, 1.705, 0.105), Vector3(0.009, 0.009, 0.006), Color(0.28, 0.18, 0.1), Color(0.28, 0.18, 0.1))
+				s.ellipsoid(Vector3(0.038 * sx, 1.705, 0.109), Vector3(0.004, 0.004, 0.003), Color(0.02, 0.02, 0.02), Color(0.02, 0.02, 0.02))
+				s.ellipsoid(Vector3(0.04 * sx, 1.73, 0.1), Vector3(0.024, 0.006, 0.012), Color(0.2, 0.12, 0.07), Color(0.2, 0.12, 0.07))  # kaş
+			s.ellipsoid(Vector3(0, 1.618, 0.105), Vector3(0.025, 0.006, 0.01), Color(0.62, 0.35, 0.3), Color(0.55, 0.3, 0.27))  # ağız
+		"hair":
+			s.ellipsoid(Vector3(0, 1.725, -0.012), Vector3(0.115, 0.11, 0.125), W, W, Basis.IDENTITY, 14, 8, {"jit": 0.0})
+			for i in 7:  # dağınık perçemler
+				var a := -1.2 + i * 0.4
+				var b := Vector3(sin(a) * 0.09, 1.8, cos(a) * 0.09)
+				s.cone(b, b + Vector3(sin(a) * 0.05, -0.04, cos(a) * 0.07 + 0.02), 0.035, W, 5)
+			s.ellipsoid(Vector3(0, 1.66, -0.07), Vector3(0.1, 0.1, 0.07), W, W)
+		"beard":  # kısa sakal ve bıyık
+			s.ellipsoid(Vector3(0, 1.6, 0.06), Vector3(0.08, 0.05, 0.06), W, W)
+			s.ellipsoid(Vector3(0, 1.635, 0.1), Vector3(0.035, 0.01, 0.015), W, W)
+		"arm_l", "arm_r":  # omuz pivotundan: pazı, dirsek, ön kol, bilek
+			var sx := -1.0 if kind == "arm_l" else 1.0
+			s.tube([Vector3(0.0, 0.03, 0), Vector3(0.025 * sx, -0.15, 0.0), Vector3(0.03 * sx, -0.3, 0.0), Vector3(0.03 * sx, -0.46, 0.03), Vector3(0.025 * sx, -0.6, 0.05)],
+				[0.06, 0.058, 0.045, 0.045, 0.032], W, W, 10, 3)
+		"hand_l", "hand_r":
+			var sx := -1.0 if kind == "hand_l" else 1.0
+			s.ellipsoid(Vector3(0.022 * sx, -0.65, 0.055), Vector3(0.028, 0.05, 0.042), W, W)
+			s.tube([Vector3(0.008 * sx, -0.63, 0.085), Vector3(0.0, -0.66, 0.1)], [0.013, 0.011], W, W, 6, 1)  # başparmak
+	var m := s.commit()
+	_body[kind] = m
+	return m
+
 func _paint(name: String, c: Color):
 	var mi: MeshInstance3D = parts[name]
 	var m := (mi.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
@@ -147,43 +215,63 @@ func set_cloth(level: int):
 	var arms := SKIN
 	var feet := SKIN.darkened(0.1)
 	match level:
+		0:  # peştamal
+			var s := Shape.new()
+			s.tube([Vector3(0, 0.98, 0), Vector3(0, 0.86, 0), Vector3(0, 0.78, 0.0)], [Vector2(0.182, 0.122), Vector2(0.175, 0.118), Vector2(0.12, 0.09)], Color(0.55, 0.42, 0.28), Color(0.45, 0.33, 0.2), 14, 2)
+			_mi(extras, s.commit(), Vector3.ZERO, Color(0.55, 0.42, 0.28)).material_override = Shape.vc_mat()
 		1:  # yaprak
-			var skirt := _cyl(extras, 0.2, 0.32, Vector3(0, 0.84, 0), Color(0.3, 0.6, 0.2), 0.32)
-			skirt.name = "etek"
-			_box(extras, Vector3(0.48, 0.12, 0.28), Vector3(0, 1.3, 0), Color(0.35, 0.65, 0.22))
+			var s := Shape.new()
+			for i in 14:  # yapraklardan etek
+				var a := TAU * i / 14.0
+				var b := Vector3(sin(a) * 0.17, 0.97, cos(a) * 0.115)
+				s.ellipsoid(b + Vector3(sin(a) * 0.04, -0.12, cos(a) * 0.03), Vector3(0.05, 0.13, 0.02), Color(0.32, 0.62, 0.2), Color(0.22, 0.45, 0.14), Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, -0.25))
+			s.tube([Vector3(-0.2, 1.38, 0.02), Vector3(0, 1.3, 0.13), Vector3(0.2, 1.38, 0.02)], [0.03, 0.04, 0.03], Color(0.4, 0.3, 0.15), Color(0.35, 0.25, 0.12), 6, 2)
+			_mi(extras, s.commit(), Vector3.ZERO, Color.WHITE).material_override = Shape.vc_mat()
 		2:  # deri
 			top = Color(0.55, 0.38, 0.22)
 			legs = Color(0.45, 0.3, 0.18)
 			feet = Color(0.3, 0.2, 0.12)
-			_box(extras, Vector3(0.5, 0.08, 0.3), Vector3(0, 0.92, 0), Color(0.3, 0.2, 0.1))
+			var s := Shape.new()
+			s.tube([Vector3(0, 0.95, 0), Vector3(0, 0.9, 0)], [Vector2(0.185, 0.125), Vector2(0.185, 0.125)], Color(0.3, 0.2, 0.1), Color(0.25, 0.16, 0.08), 14, 1)
+			s.box(Vector3(0, 0.925, 0.125), Vector3(0.06, 0.05, 0.02), Color(0.75, 0.65, 0.4))
+			_mi(extras, s.commit(), Vector3.ZERO, Color.WHITE).material_override = Shape.vc_mat()
 		3:  # iş tulumu
 			top = Color(0.2, 0.35, 0.65)
 			legs = Color(0.2, 0.35, 0.65)
 			arms = Color(0.2, 0.35, 0.65)
 			feet = Color(0.15, 0.12, 0.1)
-			_box(extras, Vector3(0.3, 0.2, 0.03), Vector3(0, 1.25, 0.14), Color(0.9, 0.7, 0.1))
+			_box(extras, Vector3(0.22, 0.16, 0.03), Vector3(0, 1.22, 0.115), Color(0.9, 0.7, 0.1))
 		4:  # kompozit zırh
 			top = Color(0.28, 0.3, 0.34)
 			legs = Color(0.22, 0.24, 0.28)
 			arms = top
 			feet = Color(0.15, 0.15, 0.17)
-			_box(extras, Vector3(0.5, 0.4, 0.32), Vector3(0, 1.28, 0), Color(0.6, 0.63, 0.7))
-			_box(extras, Vector3(0.2, 0.14, 0.24), Vector3(0.34, 1.42, 0), Color(0.6, 0.63, 0.7))
-			_box(extras, Vector3(0.2, 0.14, 0.24), Vector3(-0.34, 1.42, 0), Color(0.6, 0.63, 0.7))
-			_box(extras, Vector3(0.46, 0.12, 0.46), Vector3(0, 1.92, -0.02), Color(0.5, 0.52, 0.58))
-			_box(extras, Vector3(0.36, 0.06, 0.04), Vector3(0, 1.74, 0.22), Color(0.3, 0.9, 1.0), 2.0)
+			var s := Shape.new()
+			var pl := Color(0.6, 0.63, 0.7)
+			s.tube([Vector3(0, 1.08, 0), Vector3(0, 1.25, 0.01), Vector3(0, 1.4, 0)], [Vector2(0.17, 0.12), Vector2(0.19, 0.13), Vector2(0.21, 0.13)], pl, pl.darkened(0.2), 14, 2)
+			for sx in [-1.0, 1.0]:
+				s.ellipsoid(Vector3(0.22 * sx, 1.43, 0), Vector3(0.1, 0.07, 0.1), pl, pl.darkened(0.2))
+			s.ellipsoid(Vector3(0, 1.75, -0.01), Vector3(0.13, 0.1, 0.14), pl.darkened(0.15), pl.darkened(0.3))
+			_mi(extras, s.commit(), Vector3.ZERO, Color.WHITE).material_override = Shape.vc_mat(false, 0.4)
+			_box(extras, Vector3(0.16, 0.025, 0.02), Vector3(0, 1.705, 0.115), Color(0.3, 0.9, 1.0), 2.0)
 		5:  # enerji zırhı
 			top = Color(0.93, 0.94, 0.97)
 			legs = top
 			arms = top
 			feet = Color(0.35, 0.37, 0.45)
-			var helm := _sphere(extras, 0.29, Vector3(0, 1.72, 0), Color(0.9, 0.92, 0.96))
-			helm.name = "kask"
-			_box(extras, Vector3(0.38, 0.12, 0.08), Vector3(0, 1.74, 0.25), Color(0.4, 0.8, 1.0), 4.0)
-			for y in [1.0, 1.25]:
-				_box(extras, Vector3(0.48, 0.03, 0.28), Vector3(0, y, 0), Color(0.4, 0.8, 1.0), 4.0)
-			_box(extras, Vector3(0.1, 0.5, 0.03), Vector3(0, 1.2, 0.14), Color(0.4, 0.8, 1.0), 4.0)
-			_sphere(extras, 0.09, Vector3(0, 1.3, 0.15), Color(0.6, 0.9, 1.0), 6.0)
+			var s := Shape.new()
+			var wc := Color(0.92, 0.93, 0.97)
+			s.ellipsoid(Vector3(0, 1.69, 0.0), Vector3(0.145, 0.16, 0.15), wc, wc.darkened(0.15), Basis.IDENTITY, 16, 10)
+			s.tube([Vector3(0, 1.1, 0), Vector3(0, 1.28, 0.01), Vector3(0, 1.42, 0)], [Vector2(0.18, 0.125), Vector2(0.19, 0.13), Vector2(0.215, 0.13)], wc, wc.darkened(0.15), 14, 2)
+			for sx in [-1.0, 1.0]:
+				s.ellipsoid(Vector3(0.22 * sx, 1.43, 0), Vector3(0.095, 0.075, 0.095), wc, wc.darkened(0.2))
+			_mi(extras, s.commit(), Vector3.ZERO, Color.WHITE).material_override = Shape.vc_mat(false, 0.3)
+			var visor := Shape.new()
+			visor.ellipsoid(Vector3(0, 1.7, 0.09), Vector3(0.11, 0.06, 0.07), Color(0.4, 0.85, 1.0), Color(0.2, 0.5, 0.8))
+			visor.tube([Vector3(-0.19, 1.2, 0.12), Vector3(0, 1.17, 0.135), Vector3(0.19, 1.2, 0.12)], [0.012, 0.012, 0.012], Color(0.4, 0.8, 1.0), Color(0.4, 0.8, 1.0), 4, 2)
+			visor.tube([Vector3(0, 1.08, 0.125), Vector3(0, 1.38, 0.13)], [0.012, 0.012], Color(0.4, 0.8, 1.0), Color(0.4, 0.8, 1.0), 4, 1)
+			visor.sphere(Vector3(0, 1.3, 0.135), 0.035, Color(0.7, 0.95, 1.0))
+			_mi(extras, visor.commit(), Vector3.ZERO, Color.WHITE).material_override = Shape.vc_mat(true)
 	_paint("torso", top)
 	_paint("leg_l", legs)
 	_paint("leg_r", legs)

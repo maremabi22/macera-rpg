@@ -20,6 +20,7 @@ const CELL := 12.0
 
 signal loaded
 
+var aim_lock = null
 var terrain: Terrain
 var world: World
 var player: Player
@@ -977,23 +978,23 @@ func toggle_fly():
 func _survival(delta):
 	var meta := maxf(1.0 - 0.03 * stats["dayanik"], 0.4)
 	var mult: float = (1.3 if hud.run_on else 1.0) * meta
-	food = maxf(food - delta * 0.18 * mult, 0.0)
-	water = maxf(water - delta * 0.24 * mult, 0.0)
+	food = maxf(food - delta * 0.08 * mult, 0.0)
+	water = maxf(water - delta * 0.11 * mult, 0.0)
 	if not player.running:
 		stamina = minf(stamina + delta * (12.0 if food > 0.0 else 4.0), maxst)
 	warn_t -= delta
 	if food <= 0.0 or water <= 0.0:
-		hp -= delta * 1.2
+		hp -= delta * 0.4
 		if warn_t <= 0.0:
 			warn_t = 12.0
 			toast("Açsın ya da susuzsun! Canın azalıyor.", Color(1, 0.5, 0.4))
 	var cold := 0.0
 	if is_night() and not near_building("ates", 6.0) and not near_building("kulube", 3.0) and not on_boat and cloth < 2:
-		cold = 0.3 if cloth == 0 else 0.1
+		cold = 0.12 if cloth == 0 else 0.04
 		if terrain.height(player.position.x, player.position.z) > 22.0:
 			cold *= 2.0
 	elif terrain.height(player.position.x, player.position.z) > 24.0 and cloth < 2:
-		cold = 0.15  # karlı zirve
+		cold = 0.08  # karlı zirve
 	if cold > 0.0:
 		hp -= delta * cold
 		if warn_t <= 0.0:
@@ -1002,8 +1003,8 @@ func _survival(delta):
 	if terrain.is_lava(player.position.x, player.position.z) and not player_flying():
 		hp -= delta * 25.0
 		_msg("Lav! Hemen uzaklaş!")
-	if food > 40.0 and water > 40.0 and cold == 0.0:
-		hp = minf(hp + delta * 0.6, maxhp)
+	if food > 25.0 and water > 25.0 and cold == 0.0:
+		hp = minf(hp + delta * (1.0 if food > 60.0 and water > 60.0 else 0.6), maxhp)
 	if in_shield(player_flat()):
 		hp = minf(hp + delta * 3.0, maxhp)
 	if hp <= 0.0:
@@ -1098,6 +1099,15 @@ func _find_target():
 	if _ranged() and target.is_empty():
 		var rng: float = weapon_info()["range"]
 		var bscore := 1e9
+		# kilitli hedef: yürürken hedef sürekli değişmesin
+		if is_instance_valid(aim_lock) and aim_lock.hp > 0.0 and not aim_lock.tamed and aim_lock.state != "bayil" \
+				and aim_lock.flat_pos().distance_to(p) < rng * 1.15:
+			target = _animal_action(aim_lock)
+			if not target.is_empty():
+				target["type"] = "ates"
+				target["verb"] = "Ateş"
+				return
+		aim_lock = null
 		for a in animals:
 			if a.tamed or a.hp <= 0.0 or a.state == "bayil":
 				continue
@@ -1114,6 +1124,7 @@ func _find_target():
 				target = _animal_action(a)
 				target["type"] = "ates"
 				target["verb"] = "Ateş"
+				aim_lock = a
 	if not target.is_empty():
 		return
 	# 3) kaynaklar
@@ -1185,10 +1196,7 @@ func _animal_action(a) -> Dictionary:
 	if a.alpha:
 		name = "ALFA " + name
 	if a.tamed:
-		if a.can_ride() and riding == null and not flying:
-			return {"type": "bin", "a": a, "verb": "Bin", "label": "%s (evcil %s Sv.%d) — bin" % [a.pet_name, a.info["name"], a.lvl]}
-		if riding == null:
-			return {"type": "komut", "a": a, "verb": "Bekle" if a.mode == "takip" else "Takip", "label": "%s — komut ver" % a.pet_name}
+		# dost komutları sol taraftaki küçük düğmelerde (saldırı tuşu karışmasın)
 		return {}
 	var food := best_food_for(a)
 	if a.state == "bayil" and a.can_tame():
@@ -1423,7 +1431,7 @@ func _fire(a):
 	sm.radial_segments = 6
 	sm.rings = 3
 	mi.mesh = sm
-	var m := Player.mat(col, 3.0 if weapon in ["lazer_tufek", "plazma_tufek", "tufek", "dart_tufek", "yay_narko"] else 0.0)
+	var m := Player.smat(col, 3.0 if weapon in ["lazer_tufek", "plazma_tufek", "tufek", "dart_tufek", "yay_narko"] else 0.0)
 	mi.material_override = m
 	mi.position = from
 	if weapon in ["yay", "yay_narko", "dart_tufek", "lazer_tufek"]:
@@ -1585,6 +1593,25 @@ func dismount():
 	var side = Vector3(cos(player.rotation.y), 0, -sin(player.rotation.y)) * (a.radius() + 0.8)
 	player.position += side
 
+# sol düğmeler için: en yakın dost
+func nearest_pet(maxd := 7.0):
+	var p := player_flat()
+	var best = null
+	var bd := maxd
+	for a in animals:
+		if not a.tamed or a.hp <= 0.0 or a == riding:
+			continue
+		var d: float = a.flat_pos().distance_to(p) - a.radius()
+		if d < bd:
+			bd = d
+			best = a
+	return best
+
+func pet_ride(a):
+	if a == null or riding != null or flying or not a.can_ride():
+		return
+	_mount(a)
+
 func pet_toggle(a):
 	if a.mode == "takip":
 		a.mode = "bekle"
@@ -1646,9 +1673,10 @@ func eat_best():
 		if inv.get(id, 0) <= 0:
 			continue
 		var it: Dictionary = D.ITEMS[id]
-		if it.get("food", 0) > 0 and food > 97.0 and it.get("water", 0) == 0:
+		var hurt: bool = hp < maxhp - 1.0 and it.get("hp", 0) > 0
+		if it.get("food", 0) > 0 and food > 97.0 and it.get("water", 0) == 0 and not hurt:
 			continue
-		if it.get("water", 0) > 0 and water > 97.0 and it.get("food", 0) == 0:
+		if it.get("water", 0) > 0 and water > 97.0 and it.get("food", 0) == 0 and not hurt:
 			continue
 		inv[id] -= 1
 		food = minf(food + it.get("food", 0), 100.0)

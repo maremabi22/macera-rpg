@@ -53,21 +53,35 @@ func _place_animal(kind: String, p: Vector2, rot: float):
 func _run():
 	await get_tree().process_frame
 	var s := start_pos
-	_place_animal("trike", s + Vector2(-6, -10), 0.8)
-	_place_animal("dodo", s + Vector2(3, -4), 2.0)
-	_place_animal("dodo", s + Vector2(4.5, -3), 1.0)
-	_place_animal("parasaur", s + Vector2(-12, -20), 0.3)
-	_place_animal("bronto", s + Vector2(10, -30), -0.6)
-	await _shot("p1_kumsal", Vector3(s.x + 10, ground_y(s.x, s.y) + 7, s.y + 14), Vector3(s.x - 2, ground_y(s.x, s.y) + 1, s.y - 10), 0.12)
-	await _shot("p2_hava", Vector3(0, 330, 330), Vector3(0, 0, 0), 0.2)
-	await _shot("p3_volkan", Vector3(40, 55, -10), Vector3(92, 15, -78), 0.18)
+	var o := s + Vector2(0, -14)
+	var oy := ground_y(o.x, o.y)
+	# karakter yakın çekim
+	player.position = Vector3(o.x, oy, o.y)
+	player.rotation.y = 0.5
+	cam.position = Vector3(o.x + 1.3, oy + 1.7, o.y + 2.6)
+	cam.look_at(Vector3(o.x, oy + 1.15, o.y))
+	day_t = 0.15
+	for i in 12:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("res://test/v_karakter.png")
+	for cl in [2, 5]:
+		player.set_cloth(cl)
+		for i in 6:
+			await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png("res://test/v_karakter%d.png" % cl)
+	player.set_cloth(0)
+	_place_animal("raptor", o + Vector2(-4, -4), 0.9)
+	_place_animal("dodo", o + Vector2(1.5, -2), 2.4)
+	_place_animal("trike", o + Vector2(5, -10), -0.7)
+	_place_animal("kaplan", o + Vector2(-2, -7), 1.6)
+	player.position.x += 50
+	await _shot("v_yaratik1", Vector3(o.x + 3, oy + 3.5, o.y + 6), Vector3(o.x, oy + 1.0, o.y - 5), 0.14)
+	_place_animal("trex", o + Vector2(-14, -22), 0.6)
+	_place_animal("bronto", o + Vector2(12, -34), -0.5)
+	_place_animal("stego", o + Vector2(-2, -26), 1.4)
+	await _shot("v_yaratik2", Vector3(o.x + 6, oy + 7, o.y + 4), Vector3(o.x - 2, oy + 3, o.y - 26), 0.17)
 	var f := terrain.FOREST
-	_place_animal("raptor", f + Vector2(-30, 0), 1.2)
-	_place_animal("stego", f + Vector2(-35, 6), 2.0)
-	await _shot("p4_orman", Vector3(f.x - 52, 20, f.y + 14), Vector3(f.x - 30, 6, f.y), 0.15)
-	await _shot("p5_gunbatimi", Vector3(-30, 35, 165), Vector3(-90, 5, 60), 0.47)
-	await _shot("p6_gece_gol", Vector3(25, 22, 75), Vector3(25, 0, 35), 0.72)
-	var k: Vector2 = terrain.island("kristal")["c"]
-	await _shot("p7_kristal_ada", Vector3(k.x - 40, 30, k.y - 40), Vector3(k.x, 2, k.y), 0.22)
+	await _shot("v_orman", Vector3(f.x - 45, ground_y(f.x - 45, f.y + 12) + 16, f.y + 12), Vector3(f.x - 20, ground_y(f.x - 20, f.y) + 3, f.y), 0.15)
+	await _shot("p1_kumsal", Vector3(s.x + 10, ground_y(s.x, s.y) + 7, s.y + 14), Vector3(s.x - 2, ground_y(s.x, s.y) + 1, s.y - 10), 0.12)
 	await _shot("p8_kanyon", Vector3(-55, 40, 40), Vector3(-98, 8, 42), 0.3)
 	get_tree().quit()

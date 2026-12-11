@@ -118,15 +118,55 @@ func _ready():
 	# 7) binme
 	_stand_by(trike)
 	trike.set_process(true)
+	await _wait(0.3)
+	check(g.hud.pet_box.visible and g.hud.pet_ride_b.visible, "sol dost düğmeleri göründü (Bin)")
 	g._find_target()
-	check(g.target.get("type", "") == "bin", "triceratopsa binilebilir")
-	g._act()
+	check(g.target.get("type", "") != "komut" and g.target.get("type", "") != "bin", "saldırı tuşu dost komutu vermiyor")
+	g.hud.pet_ride_b.pressed.emit()
+	check(g.riding == trike, "triceratopsa sol düğmeyle binildi")
 	g.hud.joy_vec = Vector2(0, -1)
 	await _wait(1.0)
 	g.hud.joy_vec = Vector2.ZERO
 	await _shot("06_binek")
 	g.dismount()
 	check(g.riding == null, "binekten inildi")
+
+	# 7b) çoklu dokunma: 1. parmak joystick'te yürürken 2. parmakla Ye
+	g.inv["cilek"] = 5
+	g.food = 40.0
+	var vsz: Vector2 = g.get_viewport().get_visible_rect().size
+	var t0 := InputEventScreenTouch.new()
+	t0.index = 0
+	t0.pressed = true
+	t0.position = Vector2(150, vsz.y - 150)
+	Input.parse_input_event(t0)
+	await get_tree().process_frame
+	var t1 := InputEventScreenTouch.new()
+	t1.index = 1
+	t1.pressed = true
+	t1.position = g.hud.eat_btn.get_global_rect().get_center()
+	Input.parse_input_event(t1)
+	await get_tree().process_frame
+	var t1u := t1.duplicate()
+	t1u.pressed = false
+	Input.parse_input_event(t1u)
+	await get_tree().process_frame
+	check(g.hud.joy_index == 0 and g.inv["cilek"] == 4, "yürürken ikinci parmakla yemek yendi (çilek %d)" % g.inv["cilek"])
+	var t2 := InputEventScreenTouch.new()
+	t2.index = 1
+	t2.pressed = true
+	t2.position = g.hud.act_btn.get_global_rect().get_center()
+	Input.parse_input_event(t2)
+	await get_tree().process_frame
+	check(g.hud.act_held, "yürürken ikinci parmakla saldırı tuşu basılı")
+	var t2u := t2.duplicate()
+	t2u.pressed = false
+	Input.parse_input_event(t2u)
+	var t0u := t0.duplicate()
+	t0u.pressed = false
+	Input.parse_input_event(t0u)
+	await get_tree().process_frame
+	check(not g.hud.act_held and g.hud.joy_index == -1, "parmaklar bırakıldı")
 
 	# 8) çağları geç: her tarifi üret
 	g.player.position = Vector3(-20, 0, 60)

@@ -12,7 +12,7 @@ Android'e aktarmak için: Proje > Dışa Aktar > Android.
 | Telefon | Klavye | İş |
 |---|---|---|
 | Sol alt joystick | WASD / ok tuşları | Yürü |
-| Büyük yeşil düğme | E / Boşluk | Topla, kes, kaz, vur, besle, bin, takas |
+| Büyük yeşil düğme | E / Boşluk | Topla, kes, kaz, vur, besle, takas |
 | Koş | Shift | Koş (enerji harcar) |
 | Ye / İç | F | En uygun yiyecek/içeceği kullan |
 | Üret / Çanta | C | Üretim, çanta, statlar, alet rehberi |
@@ -20,6 +20,7 @@ Android'e aktarmak için: Proje > Dışa Aktar > Android.
 | Uç | J | Jet paketiyle havalan / in |
 | İn | R | Binekten in |
 | Dostlar | P | Evcil yaratıklar ve ansiklopedi |
+| Sol küçük düğmeler | – | Yakındaki dosta: Takip Et / Bekle, Bin, Serbest Bırak (iki kez dokun) |
 | Küçük harita | M | Büyük harita |
 
 ## Harita
@@ -49,6 +50,7 @@ Her çağın bir hedef binası var; kurunca sonraki çağ açılır. Uzay Çağ�
 - **Diğerleri**: Sopa, sapan, narkotik ok ya da bayıltıcı dart ile bayılt (mor bar). Sonra yanına gidip sevdiği yemle besle.
   Uyanmak üzereyse uyku meyvesi ver.
 - **Yem tarifleri**: Otçul Yemi ve Etçil Yemi (Kamp Ateşi), Dev Yemi (Ergitme Ocağı), Özel Yem (her yaratık sever).
+- Telefonda birden çok parmak çalışır: sol elle yürürken sağ elle ye, vur, ateş et.
 - Evcil yaratıklar seni takip eder, savaşır, seviye atlar. Büyükleri binilir; Pteranodon ve Kuetzal uçar,
   Megalodon yüzer, bazıları kaynak toplar (ör. Ankylosaurus taş/metal, Mamut odun).
 - 18 tür, %5 ihtimalle güçlü **Alfa** versiyonları (Alfa Dişi düşürür).

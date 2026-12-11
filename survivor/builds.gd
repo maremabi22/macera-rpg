@@ -189,8 +189,13 @@ static func building(id: String) -> Node3D:
 	return n
 
 static func resource(kind: String, rng: RandomNumberGenerator) -> Node3D:
-	var n := Node3D.new()
 	var s := rng.randf_range(0.85, 1.2)
+	if Nature.has(kind):
+		var nn := Nature.make(kind, rng)
+		nn.scale = Vector3.ONE * s
+		nn.rotation.y = rng.randf() * TAU
+		return nn
+	var n := Node3D.new()
 	match kind:
 		"cakil":
 			for i in 3:

@@ -50,6 +50,17 @@ var joy_center := Vector2.ZERO
 var joy_vec := Vector2.ZERO
 var joy_draw: Control
 var act_held := false
+# çoklu dokunma: ikinci parmakla basılan düğmeler
+var touch_btns: Array = []
+var touch_map := {}
+# sol dost düğmeleri
+var pet_box: Control
+var pet_name_l: Label
+var pet_follow_b: Button
+var pet_ride_b: Button
+var pet_free_b: Button
+var pet_cur = null
+var free_confirm_t := 0.0
 var run_on := false
 
 func _style(c: Color, radius := 12) -> StyleBoxFlat:
@@ -211,6 +222,46 @@ func setup(game):
 	joy_draw.draw.connect(_draw_joy)
 	root.add_child(joy_draw)
 
+	# --- sol dost düğmeleri (joystick'in üstünde) ---
+	pet_box = Control.new()
+	pet_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	pet_box.position = Vector2(16, -330)
+	pet_box.size = Vector2(300, 96)
+	pet_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pet_box.visible = false
+	root.add_child(pet_box)
+	pet_name_l = Label.new()
+	pet_name_l.position = Vector2(4, 0)
+	pet_name_l.add_theme_font_size_override("font_size", 15)
+	pet_name_l.add_theme_color_override("font_outline_color", Color.BLACK)
+	pet_name_l.add_theme_constant_override("outline_size", 5)
+	pet_box.add_child(pet_name_l)
+	pet_follow_b = _button("Bekle", 15, Color(0.2, 0.4, 0.3, 0.9))
+	pet_ride_b = _button("Bin", 15, Color(0.45, 0.3, 0.15, 0.9))
+	pet_free_b = _button("Serbest\nBırak", 13, Color(0.5, 0.2, 0.2, 0.9))
+	var px := 0
+	for b in [pet_follow_b, pet_ride_b, pet_free_b]:
+		b.position = Vector2(px, 26)
+		b.custom_minimum_size = Vector2(90, 64)
+		b.size = Vector2(90, 64)
+		pet_box.add_child(b)
+		px += 98
+	pet_follow_b.pressed.connect(func():
+		if pet_cur != null and is_instance_valid(pet_cur):
+			g.pet_toggle(pet_cur))
+	pet_ride_b.pressed.connect(func():
+		if pet_cur != null and is_instance_valid(pet_cur):
+			g.pet_ride(pet_cur))
+	pet_free_b.pressed.connect(func():
+		if pet_cur == null or not is_instance_valid(pet_cur):
+			return
+		if free_confirm_t > 0.0:
+			free_confirm_t = 0.0
+			g.pet_release(pet_cur)
+		else:
+			free_confirm_t = 3.0
+			pet_free_b.text = "Emin\nmisin?")
+
 	# --- sağ alt düğmeler ---
 	act_btn = _button("Topla", 24, Color(0.2, 0.5, 0.25, 0.9))
 	act_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -289,6 +340,7 @@ func setup(game):
 	gm_btn.custom_minimum_size = Vector2(56, 34)
 	gm_btn.pressed.connect(open_gm)
 	root.add_child(gm_btn)
+	touch_btns = [act_btn, run_btn, eat_btn, craft_btn, ride_btn, weapon_btn, fly_btn, pets_btn, gm_btn, pet_follow_b, pet_ride_b, pet_free_b]
 
 	_build_craft()
 	_build_big_map()
@@ -931,7 +983,11 @@ func _input(e):
 		return
 	var vs := root.get_viewport_rect().size
 	if e is InputEventScreenTouch:
-		if e.pressed and joy_index == -1 and e.position.x < vs.x * 0.42 and e.position.y > vs.y * 0.4 and not any_panel_open():
+		if not any_panel_open() and _multi_touch(e):
+			root.get_viewport().set_input_as_handled()
+			return
+		if e.pressed and joy_index == -1 and e.position.x < vs.x * 0.42 and e.position.y > vs.y * 0.4 and not any_panel_open() \
+				and _touch_btn_at(e.position) == null:
 			joy_index = e.index
 			joy_center = e.position
 			joy_vec = Vector2.ZERO
@@ -946,6 +1002,59 @@ func _input(e):
 			d = d.normalized() * 70.0
 		joy_vec = d / 70.0
 		joy_draw.queue_redraw()
+
+func _refresh_pet_bar(delta: float):
+	if free_confirm_t > 0.0:
+		free_confirm_t -= delta
+		if free_confirm_t <= 0.0:
+			pet_free_b.text = "Serbest\nBırak"
+	if Engine.get_frames_drawn() % 6 != 0:
+		return
+	var a = null if (g.player_dead or any_panel_open() or not act_btn.visible) else g.nearest_pet()
+	if a != pet_cur:
+		pet_cur = a
+		free_confirm_t = 0.0
+		pet_free_b.text = "Serbest\nBırak"
+	pet_box.visible = a != null
+	if a == null:
+		return
+	pet_name_l.text = "%s (%s Sv.%d)" % [a.pet_name, a.info["name"], a.lvl]
+	pet_follow_b.text = "Bekle" if a.mode == "takip" else "Takip\nEt"
+	pet_ride_b.visible = a.can_ride() and g.riding == null and not g.flying
+	pet_free_b.position.x = 196 if pet_ride_b.visible else 98
+
+# ikinci, üçüncü parmak: Godot yalnız ilk parmağı fareye çevirir,
+# diğerlerini burada elle düğmelere iletiyoruz (yürürken ye/ateş et).
+func _touch_btn_at(pos: Vector2) -> Button:
+	for b in touch_btns:
+		if b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(pos):
+			return b
+	return null
+
+func _multi_touch(e: InputEventScreenTouch) -> bool:
+	if e.pressed:
+		if e.index == 0:
+			return false
+		var b := _touch_btn_at(e.position)
+		if b == null:
+			return false
+		touch_map[e.index] = b
+		b.button_down.emit()
+		if b == act_btn:
+			act_held = true
+		return true
+	if not touch_map.has(e.index):
+		return false
+	var b: Button = touch_map[e.index]
+	touch_map.erase(e.index)
+	if b == act_btn:
+		act_held = false
+	b.button_up.emit()
+	if b.toggle_mode:
+		b.button_pressed = not b.button_pressed
+	elif b.get_global_rect().grow(30).has_point(e.position):
+		b.pressed.emit()
+	return true
 
 func _draw_joy():
 	if joy_index == -1:
@@ -994,6 +1103,7 @@ func refresh(delta: float):
 		target_label.text = t["label"]
 		target_label.add_theme_color_override("font_color", Color(1, 0.6, 0.5) if t.get("locked", false) else Color.WHITE)
 	ride_btn.visible = g.riding != null
+	_refresh_pet_bar(delta)
 	fly_btn.visible = (g.jetpak or g.gm_fly) and g.riding == null
 	fly_btn.text = "İn" if g.flying else "Uç"
 	var w: Dictionary = D.WEAPONS[g.weapon]
